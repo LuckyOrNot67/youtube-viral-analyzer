@@ -1,7 +1,7 @@
 import "server-only";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import * as z from "zod/v4";
-import { cached } from "../db";
+import { cacheGet, cacheSet } from "../db";
 import { fmtTime } from "../parse";
 import type { Extrait, Video } from "../types";
 import { commentsOf } from "./comments";
@@ -47,11 +47,15 @@ export type Etape = "commentaires" | "video" | "notes";
 
 export async function findExtraits(v: Video, onEtape: (e: Etape) => void = () => {}): Promise<ExtraitsResult> {
   if (v.duration > DUREE_MAX_VIDEO) throw new Error(`Vidéo trop longue (plus de ${DUREE_MAX_VIDEO / 3600} h).`);
-  const { value } = await cached(`extraits:${v.id}`, LIMITES.cache.extraitsHeures, () => compute(v, onEtape));
-  return { ...value, creeLe: value.creeLe ?? 0 }; // analyses gardées avant l'ajout de la date
+  const key = `extraits:${v.id}`;
+  const deja = cacheGet<ExtraitsResult & { sansNotes?: boolean }>(key);
+  const value = deja ?? await compute(v, onEtape);
+  // Sans les notes de Claude (panne, clé refusée), gardé 1 h seulement : les vraies notes arrivent dès que c'est réparé.
+  if (!deja) cacheSet(key, value, value.sansNotes ? 1 : LIMITES.cache.extraitsHeures);
+  return { extraits: value.extraits, moments: value.moments, source: value.source, avertissement: value.avertissement, creeLe: value.creeLe ?? 0 }; // analyses gardées avant l'ajout de la date
 }
 
-async function compute(v: Video, onEtape: (e: Etape) => void): Promise<ExtraitsResult> {
+async function compute(v: Video, onEtape: (e: Etape) => void): Promise<ExtraitsResult & { sansNotes?: boolean }> {
   const creeLe = Date.now();
   onEtape("commentaires");
   const moments = citedMoments(await commentsOf(v.id).catch(() => []), v.duration);
@@ -79,8 +83,10 @@ async function compute(v: Video, onEtape: (e: Etape) => void): Promise<ExtraitsR
   if (!ok.length) return { creeLe, extraits: [], moments, source: "commentaires", avertissement: "L'IA n'a pas trouvé de passage exploitable avec des minutages fiables." };
 
   let notes: z.infer<typeof Notes>["notes"] = [];
+  let panne = false;
   if (hasClaude()) {
     onEtape("notes");
+    // Claude en panne (clé refusée, service indisponible) : les passages de Gemini restent, sans note ni légende.
     const res = await claude(v.id).messages.parse({
       model: CLAUDE_MODEL,
       max_tokens: 10000,
@@ -88,8 +94,8 @@ async function compute(v: Video, onEtape: (e: Etape) => void): Promise<ExtraitsR
       messages: [{ role: "user", content: `Vidéo : « ${v.title} » (${v.channelTitle}).${v.tags?.length ? `\nMots-clés YouTube : ${v.tags.join(", ")}.` : ""}${v.description ? `\nDescription YouTube (début) : ${v.description.replace(/\s+/g, " ").slice(0, 400)}` : ""}\n\nPassages candidats :\n${ok.map((c, i) =>
         `${i}. ${fmtTime(c.start)} → ${fmtTime(c.end)} (${c.end - c.start} s), ${c.type}. Début : « ${c.premiere_phrase} ». ${c.resume}${citationsIn(moments, c.start, c.end) ? ` Cité ${citationsIn(moments, c.start, c.end)} fois dans les commentaires.` : ""}`).join("\n")}\n\nPrépare chaque passage.` }],
       output_config: { format: zodOutputFormat(Notes) },
-    });
-    notes = res.parsed_output?.notes ?? [];
+    }).catch((e) => { panne = true; console.warn("[extraits] Claude :", (e as Error).message.slice(0, 200)); return null; });
+    notes = res?.parsed_output?.notes ?? [];
   }
 
   const extraits: Extrait[] = ok.map((c, i) => {
@@ -104,5 +110,6 @@ async function compute(v: Video, onEtape: (e: Etape) => void): Promise<ExtraitsR
     };
   }).sort((a, b) => b.scoreShorts - a.scoreShorts);
 
+  if (panne) return { creeLe, extraits, moments, source: "gemini", sansNotes: true, avertissement: "Les titres et les notes des passages sont indisponibles pour le moment : voici les passages trouvés, avec un titre provisoire." };
   return { creeLe, extraits, moments, source: "gemini", avertissement: hasClaude() ? null : "Clé Claude manquante : les passages ne sont pas notés." };
 }
