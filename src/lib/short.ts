@@ -81,6 +81,9 @@ export function getJob(id: string): ShortJob | null {
   };
 }
 
+/** Date du dernier changement des règles du montage vertical : les verticaux plus anciens ne sont pas réutilisés. */
+const MONTAGE_DEPUIS = Date.parse("2026-12-07T22:30:00Z");
+
 /** Passages différents déjà exportés par la personne pour cette vidéo (les deux rendus d'un passage comptent pour un). */
 export function exportesPour(uid: string, videoId: string): Passage[] {
   return db().prepare("SELECT DISTINCT start, end FROM shorts WHERE user = ? AND video = ? AND at > ? AND etat != 'erreur' AND partie IS NULL").all(uid, videoId, Date.now() - KEEP_MS) as Passage[];
@@ -89,8 +92,10 @@ export function exportesPour(uid: string, videoId: string): Passage[] {
 /** Un même passage déjà demandé par la même personne, dans le même rendu, n'est pas refait. `autres` : les passages à
  *  télécharger dans la foulée. */
 export function startShort(o: { videoId: string; start: number; end: number; rendu: Rendu; uid: string; titre: string; videoTitre: string; autres: Passage[]; montage?: InfosMontage }): { job: ShortJob; nouveau: boolean } {
+  // Un vertical monté avant la règle des vues trop courtes (montage.ts, VUE_MIN) est refait.
+  const depuis = Math.max(Date.now() - KEEP_MS, o.rendu === "vertical" ? MONTAGE_DEPUIS : 0);
   const row = db().prepare("SELECT id FROM shorts WHERE user = ? AND video = ? AND start = ? AND end = ? AND cadrage = ? AND sous_titres = '' AND at > ? AND etat != 'erreur'")
-    .get(o.uid, o.videoId, o.start, o.end, versCadrage(o.rendu), Date.now() - KEEP_MS) as { id: string } | undefined;
+    .get(o.uid, o.videoId, o.start, o.end, versCadrage(o.rendu), depuis) as { id: string } | undefined;
   const same = row && getJob(row.id);
   if (same && same.etat !== "erreur" && (same.etat !== "pret" || existsSync(fileOf(same.id)))) return { job: same, nouveau: false };
   const job: ShortJob = { id: randomUUID(), videoId: o.videoId, start: o.start, end: o.end, rendu: o.rendu, uid: o.uid, etat: "attente", progression: 0, erreur: null, createdAt: Date.now() };

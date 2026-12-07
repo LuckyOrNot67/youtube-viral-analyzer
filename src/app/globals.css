@@ -344,3 +344,92 @@ details.more summary { padding: 4px 2px; }
 .rendu-ecran.v { width: 58px; aspect-ratio: 9 / 16; }
 .rendu-ecran.v img { flex: 1; height: 50%; }
 .rendu-ecran.h { width: 92px; aspect-ratio: 16 / 9; }
+
+/* ===== Page des Shorts : choisir un Short, son format, puis le Short créé ===== */
+.sp { display: flex; flex-direction: column; gap: 18px; padding-top: 4px; padding-bottom: 150px; }
+.sp-tete { display: flex; flex-direction: column; gap: 6px; }
+.sp-tete .h { margin: 0; }
+.sp-source { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-attente { gap: 10px; list-style: none; margin: 0; max-width: 520px; font-size: 15px; }
+.sp-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 250px)); gap: 22px 18px; }
+.sp-carte { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sp-carte .cover { width: 100%; }
+.sp-carte .cover-top { display: flex; justify-content: space-between; align-items: center; }
+.sp-coche { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--lime-text); }
+.sp-revoir { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.sp-revoir:hover { color: var(--text); }
+.sp-barre { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -12px 30px -18px rgba(0, 0, 0, .5); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.sp-barre-in { max-width: 1200px; margin: 0 auto; padding: 14px max(16px, env(safe-area-inset-right, 0px)) 14px max(16px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.sp-barre-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sp-barre-t b { font-size: 16px; }
+.sp-barre-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.formats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.formats .rendu-opt { padding: 10px; gap: 12px; color: var(--text); font: inherit; cursor: pointer; }
+.formats .rendu-ecran.v { width: 40px; }
+.formats .rendu-ecran.h { width: 70px; }
+.rendu-opt.on { border-color: var(--lime); background: var(--lime-soft); }
+.sp-creer { width: auto; min-height: 56px; padding: 10px 26px; font-size: 17px; white-space: nowrap; }
+@media (max-width: 860px) {
+  .sp-barre-in { grid-template-columns: 1fr; gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+  .sp-barre-t { display: none; }
+  .sp-creer { width: 100%; min-height: 50px; }
+  .formats .rendu-opt .small { display: none; }
+  .sp { padding-bottom: 210px; }
+}
+@media (max-width: 680px) {
+  .sp-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
+  .sp-carte .cover { border-radius: 14px; }
+  .sp-carte .cover-txt { font-size: 12px; }
+  .sp-carte .stk { padding: 3px 6px; font-size: 11px; }
+  .sp-coche { width: 22px; height: 22px; }
+  .sp-revoir { font-size: 11.5px; }
+  .sp-revoir .quand { display: none; }
+  .formats { gap: 8px; }
+  .formats .rendu-opt { padding: 8px; gap: 8px; border-radius: 14px; min-width: 0; }
+  .formats .rendu-opt b { font-size: 14.5px; }
+  .formats .rendu-opt b svg { display: none; }
+  .formats .rendu-ecran { border-width: 2px; border-radius: 6px; }
+  .formats .rendu-ecran.v { width: 24px; }
+  .formats .rendu-ecran.h { width: 44px; }
+}
+
+.sf { display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+.sf-grille { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 40px; align-items: center; }
+.sf-grille.horizontal { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.sf-media { position: relative; overflow: hidden; border-radius: 20px; background: #000; box-shadow: var(--shadow); }
+.sf-media.vertical { width: min(380px, calc((100svh - 190px) * 9 / 16)); aspect-ratio: 9 / 16; }
+.sf-media.horizontal { width: 100%; aspect-ratio: 16 / 9; }
+.sf-media img { width: 100%; height: 100%; object-fit: cover; }
+.sf-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.sf-media .tuile-voile { font-size: 16px; }
+.sf-infos { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.sf-tete { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
+.sf-titre { margin: 0; font-size: clamp(22px, 2.4vw, 32px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; text-wrap: balance; }
+.sf-score { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); align-self: stretch; }
+.sf-score b { display: flex; align-items: baseline; gap: 3px; font-size: 44px; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
+.sf-score b small { font-size: 17px; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.sf-legende { align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.sf-legende p { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.5; color: var(--muted); max-height: 9.5em; overflow: auto; }
+.sf-dl { width: auto; min-height: 58px; padding: 10px 28px; font-size: 17px; }
+/* Téléphone : tout tient dans l'écran. En vertical, la vidéo à gauche du titre et du score ; la légende et le bouton
+   en dessous, sur toute la largeur. */
+@media (max-width: 760px) {
+  .sf { gap: 12px; }
+  .sf-grille, .sf-grille.horizontal { grid-template-columns: 1fr; gap: 14px; }
+  .sf-grille.vertical { grid-template-columns: minmax(0, 44%) minmax(0, 1fr); grid-template-areas: "media tete" "leg leg" "dl dl" "meta meta"; gap: 12px 14px; align-items: start; }
+  .sf-grille.vertical .sf-infos { display: contents; }
+  .sf-grille.vertical .sf-media { grid-area: media; width: 100%; }
+  .sf-grille.vertical .sf-tete { grid-area: tete; align-self: center; }
+  .sf-grille.vertical .sf-legende { grid-area: leg; }
+  .sf-grille.vertical .sf-dl { grid-area: dl; }
+  .sf-grille.vertical .sf-meta { grid-area: meta; }
+  .sf-media { border-radius: 14px; }
+  .sf-tete { gap: 10px; }
+  .sf-titre { font-size: 19px; }
+  .sf-score { flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 0; }
+  .sf-score b { font-size: 34px; }
+  .sf-legende { padding: 10px 12px; gap: 6px; }
+  .sf-legende p { font-size: 13.5px; max-height: 6em; }
+  .sf-dl { width: 100%; min-height: 52px; }
+  .sf-infos { gap: 12px; }
+}

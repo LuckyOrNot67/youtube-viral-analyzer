@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coupesVisages, filtreMontage, lirePlans, morceaux } from "../src/lib/montage.ts";
+import { coupesVisages, filtreMontage, lirePlans, morceaux, sansPlansCourts } from "../src/lib/montage.ts";
 
 test("lirePlans : tableaux ou objets, le reste ignoré, duo sans x2 devient un", () => {
   const p = lirePlans([[4, "duo", 0.2], [0, "un", 0.3], { t: 2, mode: "rien" }, ["x", "un"], [6, "duo", 0.1, 1.4]]);
@@ -50,4 +50,13 @@ test("filtreMontage : une seule sortie, la zone plein écran en formule à plat,
   assert.match(f, /\[vout\]$/);
   assert.match(f, /gte\(t\\,-1000000\)\*lt\(t\\,3\)\*0\.25\+gte\(t\\,5\)\*lt\(t\\,1000000\)\*0\.75/);
   assert.match(f, /\[plein\]\[duo\]overlay=enable=between\(t\\,3\\,4\.999\)/);
+});
+
+test("vertical : une vue haut/bas de 2 s ou moins, ou un plan plein écran de moins de 1 s, n'est pas montée", () => {
+  const m = (a: number, b: number, mode: "gauche" | "centre" | "droite" | "duo") => ({ a, b, mode });
+  assert.deepEqual(sansPlansCourts([m(0, 4, "gauche"), m(4, 5.5, "duo"), m(5.5, 9, "droite")]), [m(0, 5.5, "gauche"), m(5.5, 9, "droite")]);
+  assert.deepEqual(sansPlansCourts([m(0, 4, "gauche"), m(4, 6.5, "duo"), m(6.5, 9, "droite")]).map((x) => x.mode), ["gauche", "duo", "droite"]);
+  assert.deepEqual(sansPlansCourts([m(0, 0.6, "droite"), m(0.6, 5, "gauche")]), [m(0, 5, "gauche")]);
+  assert.deepEqual(sansPlansCourts([m(0, 3, "gauche"), m(3, 3.8, "droite"), m(3.8, 7, "gauche")]), [m(0, 7, "gauche")]);
+  assert.deepEqual(sansPlansCourts([m(0, 0.5, "duo")]), [m(0, 0.5, "duo")]);
 });

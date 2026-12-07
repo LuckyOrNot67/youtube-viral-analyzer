@@ -78,11 +78,12 @@ export function morceaux(plans: Plan[], len: number, coupes: number[], phrases: 
       if (prev && (prev.mode === m.mode || m.b - m.a < 0.3)) prev.b = m.b; else out.push(m);
     }
   }
+  const gardes = sansPlansCourts(out);
   // Chaque changement est calé sur la grille du Short (30 images/s) : la première image qui montre le nouveau plan
   // (FFmpeg prend l'image source la plus proche), moins une demi-image. Sinon, une image du nouveau plan s'afficherait
   // dans l'ancienne zone (ou l'inverse) : un flash.
   const avant = (t: number) => Math.round((Math.round(t * IPS) - 0.5) / IPS * 1000) / 1000;
-  return out.map((m, i) => ({ ...m, a: i ? avant(m.a) : 0, b: i < out.length - 1 ? avant(m.b) : round(m.b) }));
+  return gardes.map((m, i) => ({ ...m, a: i ? avant(m.a) : 0, b: i < gardes.length - 1 ? avant(m.b) : round(m.b) }));
 
   /** Un plan de la caméra [a, b] : quelle zone, et quand ça change. */
   function plan(a: number, b: number): Morceau[] {
@@ -152,6 +153,25 @@ export function morceaux(plans: Plan[], len: number, coupes: number[], phrases: 
     if (!presents.size && g?.mode === "un") return [{ a, b, mode: coteDe(g.x) }];
     return tours;
   }
+}
+
+/** Durée minimale d'une vue, en secondes. Le haut/bas (deux images l'une sur l'autre) en dessous de 2 s, ou un cadre
+ *  plein écran en dessous de 1 s, passe trop vite pour être lu : ça fait un flash, pas un plan. */
+export const VUE_MIN = { duo: 2, autre: 1 } as const;
+
+/** Les morceaux sans vue trop courte : une vue trop courte garde la zone d'avant (ou d'après, au tout début), puis
+ *  deux morceaux voisins de même zone n'en font plus qu'un. */
+export function sansPlansCourts(ms: Morceau[]): Morceau[] {
+  let out = ms.map((m) => ({ ...m }));
+  const court = (m: Morceau) => m.b - m.a < (m.mode === "duo" ? VUE_MIN.duo : VUE_MIN.autre);
+  for (let tour = 0; tour < 20 && out.length > 1; tour++) {
+    const i = out.findIndex(court);
+    if (i < 0) break;
+    if (i > 0) out[i - 1].b = out[i].b; else out[1].a = out[0].a;
+    out.splice(i, 1);
+    out = out.reduce<Morceau[]>((acc, m) => { const p = acc.at(-1); if (p && p.mode === m.mode) p.b = m.b; else acc.push(m); return acc; }, []);
+  }
+  return out;
 }
 
 /** Le filtre FFmpeg du montage auto, sortie 1080×1920. Deux mises en page calculées en continu (rien n'est gardé en
