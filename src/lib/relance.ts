@@ -52,8 +52,8 @@ async function prevenir(video: Video, ok: boolean) {
     const lien = `${r.origine}/video/${video.id}`;
     await envoyerEmail(r.email,
       ok ? `C'est prêt : ${quoi} pour « ${video.title.slice(0, 60)} »` : `On n'a pas pu analyser « ${video.title.slice(0, 60)} »`,
-      ok ? `Bonne nouvelle : l'IA a fini de regarder « ${video.title} ».\n\nOuvre la vidéo et clique à nouveau pour voir ${quoi} : ${lien}\n\nPépite`
-        : `L'IA est restée surchargée pendant 30 minutes et n'a pas pu regarder « ${video.title} ».\n\nRéessaie un peu plus tard : ${lien}\n\nPépite`);
+      ok ? `Bonne nouvelle : l'IA a fini de regarder « ${video.title} ».\n\nOuvre la vidéo et clique à nouveau pour voir ${quoi} : ${lien}\n\nClipFirst`
+        : `L'IA est restée surchargée pendant 30 minutes et n'a pas pu regarder « ${video.title} ».\n\nRéessaie un peu plus tard : ${lien}\n\nClipFirst`);
   }
   db().prepare("DELETE FROM a_prevenir WHERE video = ?").run(video.id);
 }

@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Flame, Loader2, Scissors, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Flame, Loader2, Play, Scissors, Sparkles, X } from "lucide-react";
 import { fmtAge, fmtDur, fmtNum, fmtScore, punch } from "@/components/bits";
 import { ChoixRendu, Tuile, type Rendu } from "@/components/atelier";
 import type { Channel, Extrait, MomentCite, ScoredVideo } from "@/lib/types";
 
-// Page d'une vidéo du fil, en une colonne : la vidéo, son score de viralité, puis « Sortir en Short ». L'IA trouve les
-// meilleurs passages ; « Créer le Short » demande vertical ou horizontal, fait le montage dans la tuile, et donne la
-// vidéo à télécharger. Regarder un passage l'ouvre dans une fenêtre par-dessus la page.
+// Page d'une vidéo : en un coup d'œil, la vidéo en petit (elle se lance d'un clic), son titre, ses vues, son score de
+// viralité ; puis « Trouver les Shorts ». L'IA trouve les meilleurs passages ; « Créer le Short » demande vertical ou
+// horizontal, fait le montage dans la tuile, et donne la vidéo à télécharger. Regarder un passage l'ouvre dans une
+// fenêtre par-dessus la page.
 
 type Detail = { video: ScoredVideo; channel: Channel };
 type ExtraitsRes = { extraits: Extrait[]; moments: MomentCite[]; source: "gemini" | "commentaires"; avertissement: string | null; formule: { nom: string; shortsParVideo: number }; expireLe: number };
@@ -63,13 +64,14 @@ export default function VideoPage() {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [apercu, setApercu] = useState<{ start: number; end: number } | null>(null);
+  const [joue, setJoue] = useState(false);
 
   useEffect(() => {
     api<Detail>(`/api/video/${id}`).then(setD).catch((e) => setErr(e.message));
   }, [id]);
 
   if (err) return <div className="col" style={{ gap: 12, paddingTop: 12 }}><Retour /><div className="notice bad" role="alert">{err}</div></div>;
-  if (!d) return <div className="col" style={{ gap: 12, paddingTop: 12 }}><div className="skeleton" style={{ aspectRatio: "16/9" }} /><div className="skeleton" style={{ height: 160 }} /></div>;
+  if (!d) return <div className="col" style={{ gap: 12, paddingTop: 12 }}><div className="skeleton" style={{ height: 220, borderRadius: 28 }} /><div className="skeleton" style={{ height: 240, borderRadius: 28 }} /></div>;
 
   const { video: v, channel } = d;
   const s = v.s;
@@ -78,29 +80,42 @@ export default function VideoPage() {
     <div className="vp">
       {apercu && <Apercu videoId={v.id} titre={v.title} {...apercu} onClose={() => setApercu(null)} />}
       <Retour />
-      <div className="player">
-        <iframe src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0&playsinline=1`} title={v.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
-      </div>
-      <div className="vp-head">
-        <div className="col" style={{ gap: 6 }}>
+      <article className="vp-carte">
+        <div className="vp-media">
+          {joue
+            ? <div className="player petit"><iframe src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0&playsinline=1&autoplay=1`} title={v.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /></div>
+            : (
+              <button type="button" className="vp-thumb" onClick={() => setJoue(true)} aria-label="Regarder la vidéo">
+                <img referrerPolicy="no-referrer" src={`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`} alt="" />
+                <span className="vp-play" aria-hidden><Play size={22} fill="currentColor" /></span>
+                <span className="vp-dur">{fmtDur(v.duration)}</span>
+              </button>
+            )}
+        </div>
+        <div className="vp-infos">
           <h1 className="vp-title">{v.title}</h1>
           <span className="row small" style={{ gap: 8 }}>
-            {channel.avatar && <img referrerPolicy="no-referrer" src={channel.avatar} alt="" style={{ width: 22, height: 22, borderRadius: "50%" }} />}
-            <span><b style={{ color: "var(--text)" }}>{channel.title}</b> · {fmtNum(v.views)} vues · {fmtAge(s.ageJours)}</span>
+            {channel.avatar && <img referrerPolicy="no-referrer" src={channel.avatar} alt="" style={{ width: 24, height: 24, borderRadius: "50%" }} />}
+            <b style={{ color: "var(--text)" }}>{channel.title}</b>
           </span>
-        </div>
-        <div className="vp-score">
-          <span className="vp-n">{fmtScore(s.score)}<small>/10</small></span>
-          <span className="vp-why"><Flame size={18} /> {punch(s)}</span>
-        </div>
-        <details className="more">
-          <summary>Comment le score de viralité est calculé</summary>
-          <div className="card col" style={{ gap: 10, marginTop: 8 }}>
-            {(s.points ?? []).map((p) => <Crit key={p.critere} label={p.critere} detail={p.detail} pts={p.points} />)}
-            <div className="crit total"><span>Total</span><span className="dim">{s.totalPoints !== undefined ? `${fmtScore(s.totalPoints)} points, ramenés à une note sur 10` : ""}</span><span className="p">{fmtScore(s.score)}/10</span></div>
+          <div className="vp-stats">
+            <span><b>{fmtNum(v.views)}</b> vues</span>
+            <span>{fmtAge(s.ageJours)}</span>
+            <span><b>{fmtDur(v.duration)}</b> de vidéo</span>
           </div>
-        </details>
-      </div>
+          <div className="vp-score">
+            <span className="vp-n" title="Score de viralité">{fmtScore(s.score)}<small>/10</small></span>
+            <span className="vp-why"><Flame size={18} /> {punch(s)}</span>
+          </div>
+          <details className="more">
+            <summary>Comment le score de viralité est calculé</summary>
+            <div className="card col" style={{ gap: 10, marginTop: 8 }}>
+              {(s.points ?? []).map((p) => <Crit key={p.critere} label={p.critere} detail={p.detail} pts={p.points} />)}
+              <div className="crit total"><span>Total</span><span className="dim">{s.totalPoints !== undefined ? `${fmtScore(s.totalPoints)} points, ramenés à une note sur 10` : ""}</span><span className="p">{fmtScore(s.score)}/10</span></div>
+            </div>
+          </details>
+        </div>
+      </article>
 
       {s.isShort
         ? <div className="panel"><b className="panel-t">C&apos;est déjà un Short</b><p className="small">Cette vidéo est déjà au format court : il n&apos;y a rien à en sortir.</p></div>
@@ -110,7 +125,7 @@ export default function VideoPage() {
 }
 
 function Retour() {
-  return <Link href="/" className="row small" style={{ gap: 6, alignSelf: "flex-start" }}><ArrowLeft size={15} /> Tes pépites</Link>;
+  return <Link href="/resultats" className="row small" style={{ gap: 6, alignSelf: "flex-start" }}><ArrowLeft size={15} /> Résultats</Link>;
 }
 
 /** Un passage, lu dans une fenêtre par-dessus la page : on le regarde sans perdre sa place. Échap ou un clic à côté
@@ -221,12 +236,20 @@ function Shorts({ video, onVoir }: { video: ScoredVideo; onVoir: (start: number,
         <ChoixRendu videoId={video.id} onClose={() => setAChoisir(null)}
           onChoix={(r) => { setCrees({ ...crees, [aChoisir]: r }); setAChoisir(null); }} />
       )}
-      <h2 className="h h-m">Sortir en <span className="it acc">Short</span></h2>
+      {state !== "idle" && <h2 className="h h-m">{passages.length ? <>{passages.length} Shorts <span className="it acc">trouvés</span></> : <>Sortir en <span className="it acc">Short</span></>}</h2>}
       {surcharge && state === "idle" && <SurchargeCarte videoId={video.id} email={surcharge.email} onRetry={run} />}
       {state === "idle" && !surcharge && (
-        <div className="panel">
-          <p className="small">L&apos;IA regarde toute la vidéo et garde les passages qui tiennent seuls (une chute, une révélation, un moment drôle). Tu choisis celui à sortir, en vertical ou en horizontal.</p>
-          <button className="btn lime arrowed big" onClick={() => run()}><span className="row" style={{ gap: 10 }}><Sparkles size={20} /> Trouver les meilleurs passages</span><span className="arrow"><Scissors size={17} /></span></button>
+        <div className="vp-cta">
+          <div className="col" style={{ gap: 6 }}>
+            <b className="vp-cta-t">Sors-en des <span className="it">Shorts.</span></b>
+            <p className="small">Aucun montage à faire de ton côté : tu choisis, tu télécharges, tu postes.</p>
+          </div>
+          <ol className="vp-etapes">
+            <li><span>1</span>L&apos;IA regarde toute la vidéo</li>
+            <li><span>2</span>Elle garde les meilleurs passages, notés sur 10</li>
+            <li><span>3</span>Tu choisis vertical ou horizontal, puis tu télécharges</li>
+          </ol>
+          <button className="btn lime arrowed big" onClick={() => run()}><span className="row" style={{ gap: 10 }}><Sparkles size={20} /> Trouver les Shorts</span><span className="arrow"><Scissors size={17} /></span></button>
         </div>
       )}
       {state === "load" && (

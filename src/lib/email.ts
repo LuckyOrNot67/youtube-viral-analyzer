@@ -1,7 +1,7 @@
 import "server-only";
 
 // Envoi d'emails par Resend (resend.com). Clés dans .env.local : RESEND_API_KEY et EMAIL_FROM
-// (« Pépite <bonjour@ton-domaine.fr> », sur un domaine vérifié chez Resend). Sans elles, rien ne part :
+// (« ClipFirst <bonjour@ton-domaine.fr> », sur un domaine vérifié chez Resend). Sans elles, rien ne part :
 // l'email est seulement écrit dans le journal du serveur.
 
 export const emailPret = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);

@@ -8,7 +8,7 @@ import { createursPour, type Createur } from "@/lib/fil";
 // La niche en une seule barre : on tape un créateur ou un sujet. Les gros créateurs français sont proposés dès les
 // premières lettres (« squee » → Squeezie) ; un créateur absent de la liste est cherché par son @ ; sinon, c'est un
 // sujet. Entrée garde la première proposition ; chaque choix devient une pastille. Avec `auto`, chaque changement est
-// enregistré tout de suite (en haut du fil) ; sinon, « Voir les pépites » enregistre le tout.
+// enregistré tout de suite (en haut du fil) ; sinon, « Voir ce qui cartonne » enregistre le tout. Tout retirer efface la niche.
 
 export type ChaineSuivie = { id: string; titre: string; avatar: string | null; handle: string | null };
 export type Niche = { mots: string[]; chaines: ChaineSuivie[] };
@@ -111,7 +111,7 @@ export function BarreNiche({ initiale, onOk, onAnnuler, auto = false }: { initia
   /** Change les pastilles ; en mode `auto`, le fil se met à jour dès qu'on s'arrête de cliquer. */
   const changer = (nouvelles: Pastille[]) => {
     setErreur(null); setPastilles(nouvelles);
-    if (!auto || !nouvelles.length) return;
+    if (!auto) return;
     if (delai.current) clearTimeout(delai.current);
     delai.current = setTimeout(() => { enregistrer(nouvelles); }, 450);
   };
@@ -191,8 +191,8 @@ export function BarreNiche({ initiale, onOk, onAnnuler, auto = false }: { initia
             onKeyDown={touche} onFocus={() => setOuvert(true)} onBlur={() => setTimeout(() => setOuvert(false), 150)} />
         </div>
         {(!auto || q) && (
-          <button className="barre-go" disabled={envoi} aria-label={auto ? "Ajouter" : "Voir les pépites"}>
-            <span className="barre-go-txt">{auto ? "Ajouter" : envoi ? "On cherche…" : "Voir les pépites"}</span>
+          <button className="barre-go" disabled={envoi} aria-label={auto ? "Ajouter" : "Voir ce qui cartonne"}>
+            <span className="barre-go-txt">{auto ? "Ajouter" : envoi ? "On cherche…" : "Voir ce qui cartonne"}</span>
             <span className="barre-go-rond">{envoi ? <Loader2 size={18} className="spin" /> : <ArrowUpRight size={19} strokeWidth={2.4} />}</span>
           </button>
         )}

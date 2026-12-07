@@ -9,7 +9,7 @@ const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: "italic", variable: "--font-serif" });
 
 export const metadata: Metadata = {
-  title: "Pépite · Les vidéos qui explosent, à sortir en Short",
+  title: "ClipFirst · Les vidéos qui cartonnent, à sortir en Short",
   description: "Les vidéos YouTube qui explosent chez tes créateurs préférés et dans ta niche, à sortir en Short en un clic.",
 };
 
@@ -25,16 +25,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <header className="topbar">
           <div className="topbar-in">
-            <Link href="/" className="logo" aria-label="Pépite, retour à la recherche">
+            <Link href="/" className="logo" aria-label="ClipFirst, nouvelle recherche">
               <span className="logo-mark" aria-hidden>
-                {/* Une pépite taillée : le citron pour la face qui brille. */}
-                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" strokeLinejoin="round" strokeLinecap="round">
-                  <path d="M6.5 3.5h11l4 5.5L12 20.5 2.5 9z" fill="#fff" />
-                  <path d="M2.5 9h19M9.5 3.5 8 9l4 11.5L16 9l-1.5-5.5" stroke="var(--accent)" strokeWidth="1.4" />
-                  <path d="M8 9h8l-4 11.5z" fill="var(--lime)" />
+                {/* Un clip vertical (9:16) avec le bouton lecture citron : la vidéo qu'on sort en premier. */}
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none">
+                  <rect x="6" y="2.5" width="12" height="19" rx="3.2" fill="#fff" />
+                  <path d="M10.4 8.6v6.8l5.4-3.4z" fill="var(--lime)" stroke="#111013" strokeWidth="1.3" strokeLinejoin="round" />
                 </svg>
               </span>
-              Pépite
+              <span>Clip<span className="logo-first">First</span></span>
             </Link>
             <ThemeToggle />
           </div>

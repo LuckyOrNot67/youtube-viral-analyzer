@@ -35,7 +35,11 @@ export async function enregistrerNiche(uid: string, motsBruts: string[], chaines
   const erreurs = resultats.filter((r): r is { saisie: string; raison: string } => "raison" in r);
   if (erreurs.length) return { erreurs };
   const chaines = resultats.filter((r): r is ChaineSuivie => "id" in r).filter((c, i, l) => l.findIndex((x) => x.id === c.id) === i);
-  if (!mots.length && !chaines.length) return { erreurs: [{ saisie: "", raison: "Ajoute au moins un mot-clé ou une chaîne." }] };
+  // Tout retiré : la niche est effacée, on repart de la recherche.
+  if (!mots.length && !chaines.length) {
+    db().prepare("DELETE FROM niche WHERE user = ?").run(uid);
+    return { niche: { mots, chaines } };
+  }
   db().prepare("INSERT OR REPLACE INTO niche (user, mots, chaines, at) VALUES (?, ?, ?, ?)").run(uid, JSON.stringify(mots), JSON.stringify(chaines), Date.now());
   return { niche: { mots, chaines } };
 }
