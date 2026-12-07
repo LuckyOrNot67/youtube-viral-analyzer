@@ -206,14 +206,54 @@ details.more summary { padding: 4px 2px; }
 .tuile-actions .btn.sm { padding: 8px 12px; }
 
 /* ===== Ta niche : des mots-clés et des chaînes, ajoutés comme des étiquettes ===== */
-.niche-form { gap: 18px; }
-.champ-label { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
-.champ-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 52px; padding: 8px 10px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg); cursor: text; }
-.champ-chips:focus-within { border-color: var(--text); }
-.champ-chips input { flex: 1 1 160px; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 15.5px; padding: 6px 4px; }
-.champ-chips .chip button { display: grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
-.champ-chips .chip button:hover { background: var(--card); color: var(--text); }
-.chip.erreur { border-color: var(--bad); color: var(--bad); }
+/* ===== L'accueil : une seule barre, comme sur la page de présentation ===== */
+.hero.accueil { padding-top: clamp(36px, 9vh, 100px); align-items: center; text-align: center; gap: 20px; }
+.hero.accueil .sub { max-width: 44ch; font-size: 17px; }
+.barre-zone { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 14px; margin-top: 12px; text-align: left; }
+.barre { position: relative; display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 8px 8px 8px 20px; border-radius: 34px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); cursor: text; transition: border-color .2s, box-shadow .2s; }
+.barre:focus-within { border-color: color-mix(in srgb, var(--text) 30%, var(--line)); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--lime) 50%, transparent); }
+.barre-loupe { flex-shrink: 0; color: var(--muted); }
+.barre-contenu { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+.barre-contenu input { flex: 1 1 180px; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 17px; padding: 8px 2px; }
+.barre-contenu input::placeholder { color: var(--muted); }
+.pastille { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 5px 0 5px; border-radius: 999px; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; max-width: 100%; animation: pastille .25s cubic-bezier(.2, .8, .2, 1); }
+.pastille.mot { padding-left: 12px; background: var(--lime-soft); }
+.pastille.chaine { background: var(--card); }
+.pastille img, .pastille-ini { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.pastille-ini { display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12px; }
+.pastille button { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.pastille button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+@keyframes pastille { from { opacity: 0; transform: scale(.85); } }
+.barre-go { align-self: flex-end; flex-shrink: 0; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 6px 0 20px; border: 0; border-radius: 999px; background: var(--lime); color: var(--lime-text); font-weight: 600; font-size: 15.5px; letter-spacing: -0.01em; white-space: nowrap; transition: transform .15s ease; }
+.barre-go:active { transform: scale(.97); }
+.barre-go:disabled { cursor: wait; }
+.barre-go-rond { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #111013; color: #fff; transition: transform .25s ease; }
+.barre-go:hover .barre-go-rond { transform: rotate(45deg); }
+.barre-props { position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; right: 0; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 26px; box-shadow: var(--shadow); animation: props .18s ease-out; cursor: default; }
+@keyframes props { from { opacity: 0; transform: translateY(-6px); } }
+.barre-props [role="option"] { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 20px; cursor: pointer; }
+.barre-props [role="option"].on { background: var(--card); }
+.prop-ic { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; flex-shrink: 0; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 600; }
+.prop-ic.mot { background: var(--lime); color: var(--lime-text); }
+.prop-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.prop-txt b, .prop-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prop-txt b { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+.prop-txt span { font-size: 13px; color: var(--muted); }
+.prop-tag { flex-shrink: 0; padding: 4px 9px; border-radius: 999px; background: var(--lime-soft); font-family: var(--font-mono), ui-monospace, Menlo, monospace; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; }
+.prop-tag.createur { background: var(--accent-soft); }
+.prop-attente { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 13.5px; color: var(--muted); }
+.barre-erreur { margin: 0; padding: 0 20px; color: var(--bad); font-size: 14px; }
+.barre-bas { display: flex; align-items: center; justify-content: center; gap: 8px 16px; flex-wrap: wrap; padding: 0 12px; }
+.essais { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.essai { padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 13.5px; font-weight: 500; }
+.essai:hover { background: var(--surface); }
+.lien-discret { padding: 6px; border: 0; background: none; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .barre { flex-wrap: wrap; padding: 8px; border-radius: 28px; }
+  .barre-loupe { display: none; }
+  .barre-contenu { flex-basis: 100%; padding: 2px 8px; }
+  .barre-go { width: 100%; justify-content: space-between; }
+}
 .chip-avatar { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; margin-left: -4px; }
 
 /* ===== Le fil : ce qui a fait remonter chaque vidéo ===== */

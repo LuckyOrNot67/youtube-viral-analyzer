@@ -52,3 +52,29 @@ export function fusionner(sources: Source[], now: number, jours = JOURS_MAX, max
     .sort((a, b) => b.video.s.score - a.video.s.score || Date.parse(b.video.publishedAt) - Date.parse(a.video.publishedAt))
     .slice(0, max);
 }
+
+// ——— La barre de recherche unique : on tape un sujet ou un créateur, l'app propose les deux. ———
+
+/** Pour comparer ce qui est tapé au nom d'une chaîne : sans casse, accents, espaces ni ponctuation. */
+export const normaliser = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** La saisie désigne forcément une chaîne : un @, un lien YouTube ou un identifiant de chaîne. */
+export function estChaineSure(saisie: string): boolean {
+  const s = saisie.trim();
+  return s.startsWith("@") || /youtube\.com|youtu\.be/i.test(s) || /^UC[A-Za-z0-9_-]{22}$/.test(s);
+}
+
+/** La chaîne à essayer pour une saisie : « Mister V » → @MisterV, « squeezie » → @squeezie. null si rien de plausible. */
+export function chaineAEssayer(saisie: string): Exclude<ReturnType<typeof versChaine>, { kind: "invalid" }> | null {
+  const s = saisie.trim();
+  if (estChaineSure(s)) { const p = versChaine(s); return p.kind === "invalid" ? null : p; }
+  const colle = s.replace(/\s+/g, "");
+  return /^[A-Za-z0-9._\-·]{3,30}$/.test(colle) ? { kind: "handle", handle: `@${colle}` } : null;
+}
+
+/** Une chaîne trouvée pour la saisie passe avant le sujet si la saisie la désignait clairement, ou si elle porte
+ *  exactement ce nom et pèse au moins 10 000 abonnés (« squeezie » → SQUEEZIE ; « gta » ne donne pas une petite chaîne « GTA »). */
+export function chaineDabord(saisie: string, titre: string, abonnes: number | null): boolean {
+  if (estChaineSure(saisie)) return true;
+  return normaliser(titre) === normaliser(saisie) && (abonnes ?? 0) >= 10_000;
+}

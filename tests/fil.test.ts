@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fusionner, nettoyerMots, versChaine, FIL_MAX } from "../src/lib/fil.ts";
+import { chaineAEssayer, chaineDabord, estChaineSure, fusionner, nettoyerMots, normaliser, versChaine, FIL_MAX } from "../src/lib/fil.ts";
 import type { ScoredVideo } from "../src/lib/types.ts";
 
 const NOW = Date.parse("2026-12-07T12:00:00Z");
@@ -49,4 +49,23 @@ test("fusionner : une vidéo ramenée par deux sources garde les deux étiquette
 test("fusionner : le fil est plafonné", () => {
   const beaucoup = Array.from({ length: FIL_MAX + 15 }, (_, i) => v(`v${i}`, i / 10, 1));
   assert.equal(fusionner([{ etiquette: "c", videos: beaucoup }], NOW).length, FIL_MAX);
+});
+
+test("barre unique : un @ ou un lien est forcément une chaîne ; un nom seul est essayé comme @", () => {
+  assert.equal(estChaineSure("@squeezie"), true);
+  assert.equal(estChaineSure("https://www.youtube.com/@amixem"), true);
+  assert.equal(estChaineSure("minecraft"), false);
+  assert.deepEqual(chaineAEssayer("Mister V"), { kind: "handle", handle: "@MisterV" });
+  assert.deepEqual(chaineAEssayer("youtube.com/@amixem"), { kind: "handle", handle: "@amixem" });
+  assert.equal(chaineAEssayer("les meilleurs storytime de la semaine"), null);
+  assert.equal(chaineAEssayer("ab"), null);
+});
+
+test("barre unique : la chaîne passe avant le sujet seulement si on l'a clairement désignée", () => {
+  assert.equal(chaineDabord("squeezie", "SQUEEZIE", 19_000_000), true);
+  assert.equal(chaineDabord("Mister V", "Mister V", 6_000_000), true);
+  assert.equal(chaineDabord("gta", "GTA", 120), false, "une petite chaîne au même nom ne vole pas le sujet");
+  assert.equal(chaineDabord("storytime", "Storytime FR", 500_000), false, "un nom différent reste un sujet");
+  assert.equal(chaineDabord("@gta", "GTA", 120), true, "un @ tapé, c'est une chaîne");
+  assert.equal(normaliser("Léo - TechMaker"), "leotechmaker");
 });
