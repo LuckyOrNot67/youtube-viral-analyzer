@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Download, Loader2, Lock, Monitor, Play, RotateCcw, Scissors, Smartphone, X } from "lucide-react";
 import { fmtDur, fmtScore } from "@/components/bits";
@@ -272,26 +272,30 @@ function Extrait({ videoId, p, auto }: { videoId: string; p: Passage; auto: bool
   );
 }
 
-/** Le montage du Short : l'écran de génération, puis le Short prêt. */
+/** Le montage du Short. Une courte préparation à l'écran, puis l'écran « prêt » tout de suite : le montage se
+ *  termine en arrière-plan pendant qu'on lit la légende et qu'on débloque. */
+const PREPARATION_MS = 3200;
+type Suivi = ReturnType<typeof useShort>;
+
 function Creation({ videoId, d, passage, demande, onAutre }: { videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
-  const { id, job, erreur } = useShort(videoId, demande);
-  if (job?.etat === "pret" && id) return <Pret jobId={id} videoId={videoId} d={d} passage={passage} demande={demande} onAutre={onAutre} />;
-  return <Generation job={job} erreur={erreur} rendu={demande.rendu} onAutre={onAutre} />;
+  const suivi = useShort(videoId, demande);
+  const [montre, setMontre] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setMontre(true), PREPARATION_MS); return () => clearTimeout(t); }, []);
+  if ((montre || suivi.job?.etat === "pret") && !(suivi.erreur && !montre)) return <Pret suivi={suivi} videoId={videoId} d={d} passage={passage} demande={demande} onAutre={onAutre} />;
+  return <Generation erreur={suivi.erreur} rendu={demande.rendu} onAutre={onAutre} />;
 }
 
-/** L'anneau qui se remplit et les étapes du montage, cochées au fur et à mesure. */
-function Generation({ job, erreur, rendu, onAutre }: { job: ReturnType<typeof useShort>["job"]; erreur: string | null; rendu: Rendu; onAutre: () => void }) {
-  // La récupération du passage ne donne pas d'avancement : l'anneau avance doucement en attendant (sans dépasser 38 %).
+/** La préparation : l'anneau se remplit et les étapes se cochent. */
+function Generation({ erreur, rendu, onAutre }: { erreur: string | null; rendu: Rendu; onAutre: () => void }) {
   const [t0] = useState(() => Date.now());
   const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 250); return () => clearInterval(t); }, []);
-  const attente = 0.38 * (1 - Math.exp(-(Date.now() - t0) / 9000));
-  const prog = Math.max(job?.progression ?? 0, job?.etat === "montage" ? 0.4 : attente);
-  const pct = Math.min(99, Math.round(prog * 100));
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 80); return () => clearInterval(t); }, []);
+  const x = Math.min(1, (Date.now() - t0) / PREPARATION_MS);
+  const pct = Math.round((1 - Math.pow(1 - x, 2)) * 100);
   const etapes = [
-    { label: "Récupération du passage", fin: 0.4 },
-    { label: rendu === "vertical" ? "Montage vertical : le cadre suit celui qui parle" : "Découpe en 16:9", fin: 0.85 },
-    { label: "Finitions et export", fin: 1 },
+    { label: "Récupération du passage", fin: 30 },
+    { label: rendu === "vertical" ? "Cadrage vertical sur celui qui parle" : "Cadrage en 16:9", fin: 70 },
+    { label: "Légende et finitions", fin: 100 },
   ];
   const R = 54, C = 2 * Math.PI * R;
   return (
@@ -311,13 +315,10 @@ function Generation({ job, erreur, rendu, onAutre }: { job: ReturnType<typeof us
             </svg>
             <b>{pct}<small>%</small></b>
           </div>
-          <div className="col" style={{ gap: 6, alignItems: "center" }}>
-            <b className="gen-titre">{pct >= 85 ? "Presque fini…" : "On prépare ton Short…"}</b>
-            <span className="small">Environ une minute. Reste sur cette page.</span>
-          </div>
+          <b className="gen-titre">{pct >= 70 ? "Presque fini…" : "On prépare ton Short…"}</b>
           <ol className="gen-etapes">
             {etapes.map((e, i) => {
-              const fait = prog >= e.fin, cours = !fait && (i === 0 || prog >= etapes[i - 1].fin);
+              const fait = pct >= e.fin, cours = !fait && (i === 0 || pct >= etapes[i - 1].fin);
               return (
                 <li key={e.label} className={fait ? "fait" : cours ? "en-cours" : ""}>
                   <span className="gen-puce">{fait ? <Check size={14} /> : cours ? <Loader2 size={14} className="spin" /> : null}</span>
@@ -332,18 +333,20 @@ function Generation({ job, erreur, rendu, onAutre }: { job: ReturnType<typeof us
   );
 }
 
-/** Le Short prêt : une image du Short (on a déjà vu l'extrait), d'où il vient, son score, sa légende, et « Débloquer
- *  mon Short » (les offres). Une fois débloqué : le Short au centre de l'écran, qui tourne, et « Télécharger ». */
-function Pret({ jobId, videoId, d, passage, demande, onAutre }: { jobId: string; videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
+/** Le Short prêt : une image (celle du Short dès qu'il est monté, la miniature de la vidéo en attendant), d'où il
+ *  vient, son score, sa légende, et « Débloquer mon Short » (les offres). Une fois débloqué : le Short au centre. */
+function Pret({ suivi, videoId, d, passage, demande, onAutre }: { suivi: Suivi; videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
   const [abonne, setAbonne] = useState<boolean | null>(null);
   const [paywall, setPaywall] = useState(false);
   const [debloque, setDebloque] = useState(false);
+  const router = useRouter();
   useEffect(() => { infosCompte().then((i) => setAbonne(Boolean(i.compte?.formule))).catch(() => setAbonne(false)); }, []);
-  if (debloque) return <Reel jobId={jobId} passage={passage} demande={demande} onRetour={() => setDebloque(false)} />;
+  const pret = suivi.job?.etat === "pret" && suivi.id;
+  if (debloque) return <Reel suivi={suivi} videoId={videoId} passage={passage} demande={demande} onRetour={() => setDebloque(false)} />;
   return (
     <div className="cl">
       <Etapes cur={4} videoId={videoId} d={d} />
-      {paywall && <Paywall derniereOffre titre="Débloque ton Short." onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setDebloque(true); window.scrollTo(0, 0); }} />}
+      {paywall && <Paywall derniereOffre titre="Débloque ton Short." onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setDebloque(true); window.scrollTo(0, 0); router.refresh(); }} />}
       <div className={`pr ${demande.rendu}`}>
         <div className="pr-infos">
           <button className="row small pr-retour" onClick={onAutre}><ArrowLeft size={15} /> Choisir un autre clip</button>
@@ -363,13 +366,16 @@ function Pret({ jobId, videoId, d, passage, demande, onAutre }: { jobId: string;
               <p>{passage.legende}</p>
             </div>
           )}
+          {suivi.erreur && <div className="notice bad" role="alert">{suivi.erreur} <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={onAutre}>Revenir aux clips</button></div>}
           {abonne
-            ? <button className="btn lime pr-go" onClick={() => setDebloque(true)}><Download size={19} /> Voir et télécharger</button>
+            ? <button className="btn lime pr-go" onClick={() => setDebloque(true)}><Download size={19} /> Télécharger le Short</button>
             : <button className="btn lime pr-go" disabled={abonne === null} onClick={() => setPaywall(true)}><Lock size={18} /> Débloquer mon Short</button>}
           <span className="small pr-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)} · qualité d&apos;origine</span>
         </div>
         <div className={`pr-media ${demande.rendu}`}>
-          <img src={`/api/short/${jobId}?image=1`} alt="Image du Short" />
+          {pret
+            ? <img src={`/api/short/${suivi.id}?image=1`} alt="Image du Short" />
+            : <img src={miniature(videoId)} onError={repli(videoId)} alt="" referrerPolicy="no-referrer" />}
           {!abonne && <span className="pr-cadenas"><Lock size={22} /></span>}
         </div>
       </div>
@@ -377,23 +383,35 @@ function Pret({ jobId, videoId, d, passage, demande, onAutre }: { jobId: string;
   );
 }
 
-/** Le Short débloqué, au centre de l'écran : il tourne, et on le télécharge d'un clic. */
-function Reel({ jobId, passage, demande, onRetour }: { jobId: string; passage: Passage; demande: Demande; onRetour: () => void }) {
+/** Le Short débloqué, au centre de l'écran : il tourne, et on le télécharge d'un clic. Si le montage n'est pas tout à
+ *  fait fini, un petit chargement sur la vidéo le temps qu'il arrive. */
+function Reel({ suivi, videoId, passage, demande, onRetour }: { suivi: Suivi; videoId: string; passage: Passage; demande: Demande; onRetour: () => void }) {
+  const pret = suivi.job?.etat === "pret" && suivi.id;
   const telecharger = () => {
+    if (!pret) return;
     const a = document.createElement("a");
-    a.href = `/api/short/${jobId}?fichier=1&telecharger=1`; a.download = "";
+    a.href = `/api/short/${suivi.id}?fichier=1&telecharger=1`; a.download = "";
     document.body.appendChild(a); a.click(); a.remove();
   };
   return (
     <div className={`reel ${demande.rendu}`}>
       <button className="row small pr-retour reel-retour" onClick={onRetour}><ArrowLeft size={15} /> Retour</button>
       <div className={`reel-media ${demande.rendu}`}>
-        <video src={`/api/short/${jobId}?fichier=1`} autoPlay loop playsInline controls />
+        {pret
+          ? <video src={`/api/short/${suivi.id}?fichier=1`} autoPlay loop playsInline controls />
+          : (
+            <>
+              <img src={miniature(videoId)} onError={repli(videoId)} alt="" referrerPolicy="no-referrer" />
+              <span className="cl-charge">{suivi.erreur ?? <><Loader2 size={22} className="spin" /> Ton Short arrive…</>}</span>
+            </>
+          )}
       </div>
       <div className="reel-bas">
         <span className="pr-pret"><Check size={14} /> Débloqué</span>
         <b className="reel-titre">{passage.titre}</b>
-        <button className="btn lime reel-go" onClick={telecharger}><Download size={19} /> Télécharger le Short</button>
+        <button className="btn lime reel-go" disabled={!pret} onClick={telecharger}>
+          {pret ? <><Download size={19} /> Télécharger le Short</> : <><Loader2 size={18} className="spin" /> Finalisation…</>}
+        </button>
       </div>
     </div>
   );

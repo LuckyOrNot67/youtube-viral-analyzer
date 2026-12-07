@@ -189,11 +189,12 @@ async function run(job: ShortJob, autres: Passage[], montage?: InfosMontage) {
   logCost(job.videoId, "short", { ms: Date.now() - t0, duree: len, rendu: job.rendu });
 }
 
-/** L'image du Short (1 s après le début), faite une fois. */
+/** L'image du Short (prise au milieu : le début est souvent un plan noir), faite une fois. */
 export async function imageDe(id: string): Promise<string> {
   if (existsSync(imageOf(id))) return imageOf(id);
+  const { duration } = await probe(fileOf(id));
   const tmp = imageOf(id).replace(/\.jpg$/, ".tmp.jpg");
-  await ffmpeg(["-ss", "1", "-i", fileOf(id), "-frames:v", "1", "-vf", "scale=720:-2", "-q:v", "4", "-y", tmp]);
+  await ffmpeg(["-ss", Math.max(0, duration / 2).toFixed(2), "-i", fileOf(id), "-frames:v", "1", "-vf", "scale=720:-2", "-q:v", "4", "-y", tmp]);
   await rename(tmp, imageOf(id));
   return imageOf(id);
 }

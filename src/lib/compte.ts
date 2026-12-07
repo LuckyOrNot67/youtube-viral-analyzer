@@ -78,6 +78,14 @@ export function reprendreNiche(depuis: string, vers: string) {
   d.prepare("UPDATE niche SET user = ? WHERE user = ?").run(vers, depuis);
 }
 
+/** Nouveau mot de passe ; les autres appareils sont déconnectés (la session `garder` reste ouverte). */
+export function changerMotDePasse(compte: string, mdp: string, garder: string | undefined) {
+  const sel = randomBytes(16).toString("hex");
+  const d = tables();
+  d.prepare("UPDATE comptes SET hash = ?, sel = ? WHERE id = ?").run(hacher(mdp, sel), sel, compte);
+  d.prepare("DELETE FROM sessions WHERE compte = ? AND token != ?").run(compte, garder ?? "");
+}
+
 export function abonner(compte: string, formule: NomFormule, periode: Periode) {
   tables().prepare("UPDATE comptes SET formule = ?, periode = ?, abonne_le = ? WHERE id = ?").run(formule, periode, Date.now(), compte);
 }

@@ -1,10 +1,15 @@
 import Link from "next/link";
-import { UserRound } from "lucide-react";
 import { compteActuel } from "@/lib/http";
+import { MenuProfil } from "./MenuProfil";
 
-/** En haut à droite : le profil (l'initiale de l'email), ou « Connexion ». */
+/** En haut à droite : « S'abonner » (sans abonnement) et le profil avec son menu ; sinon « Se connecter ». */
 export async function ProfilBouton() {
   const c = await compteActuel().catch(() => null);
-  if (!c) return <Link href="/connexion?suite=%2Fprofil" className="profil-btn" aria-label="Se connecter"><UserRound size={19} /></Link>;
-  return <Link href="/profil" className="profil-btn on" aria-label="Mon profil" title={c.email}>{c.email[0].toUpperCase()}</Link>;
+  if (!c) return <Link href="/connexion?suite=%2Fprofil" className="btn sm ghost">Se connecter</Link>;
+  return (
+    <div className="row" style={{ gap: 10 }}>
+      {!c.formule && <Link href="/profil?onglet=abonnement" className="tb-abo">S&apos;abonner</Link>}
+      <MenuProfil email={c.email} />
+    </div>
+  );
 }
