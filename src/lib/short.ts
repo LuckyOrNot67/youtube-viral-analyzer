@@ -49,9 +49,8 @@ const jobs = (g.__yvaJobs ??= new Map());
 const enCours = (g.__yvaDl ??= new Map());
 
 export const fileOf = (id: string) => path.join(DIR, `${id}.mp4`);
-/** La copie avec le filigrane ClipFirst : celle qu'on regarde tant qu'on n'est pas abonné. */
-export const filigraneOf = (id: string) => path.join(DIR, `${id}-filigrane.mp4`);
-const POLICE = path.join(process.cwd(), "assets", "fonts", "NotoSans-Regular.ttf");
+/** Une image du Short (montrée tant qu'on ne l'a pas débloqué). */
+export const imageOf = (id: string) => path.join(DIR, `${id}.jpg`);
 const marge = (p: Passage) => ({ from: Math.max(0, p.start - 1), to: p.end + 1 });
 const cle = (p: Passage) => { const { from, to } = marge(p); return `${from}-${to}`; };
 const sourceOf = (videoId: string, p: Passage) => path.join(SOURCES, videoId, `${cle(p)}.mp4`);
@@ -183,25 +182,46 @@ async function run(job: ShortJob, autres: Passage[], montage?: InfosMontage) {
     ...(hasAudio ? ["-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"] : []),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
     fileOf(job.id),
-  ], (sec) => { job.progression = 0.4 + 0.45 * Math.min(1, sec / len); });
-  await poserFiligrane(job.id, (x) => { job.progression = 0.85 + 0.15 * x; });
+  ], (sec) => { job.progression = 0.4 + 0.58 * Math.min(1, sec / len); });
+  await imageDe(job.id).catch((e) => console.warn("[short] image :", (e as Error).message));
   job.progression = 1;
   job.etat = "pret";
   logCost(job.videoId, "short", { ms: Date.now() - t0, duree: len, rendu: job.rendu });
 }
 
-/** « ClipFirst » trois fois sur l'image, en blanc translucide : on voit le Short, mais une capture d'écran ne sert à
- *  rien. Le son est copié tel quel. Sert aussi aux Shorts faits avant le filigrane (à la première lecture). */
-export async function poserFiligrane(id: string, onProgres?: (x: number) => void): Promise<void> {
-  if (existsSync(filigraneOf(id))) return;
-  const { duration } = await probe(fileOf(id));
-  const texte = (y: string) => `drawtext=fontfile='${POLICE}':text='ClipFirst':fontcolor=white@0.38:fontsize=h/13:borderw=3:bordercolor=black@0.18:x=(w-text_w)/2:y=${y}`;
-  const tmp = filigraneOf(id).replace(/\.mp4$/, ".tmp.mp4");
-  await ffmpeg([
-    "-i", fileOf(id), "-vf", [texte("h*0.18"), texte("(h-text_h)/2"), texte("h*0.78")].join(","),
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp,
-  ], (sec) => onProgres?.(Math.min(1, sec / Math.max(1, duration))));
-  await rename(tmp, filigraneOf(id));
+/** L'image du Short (1 s après le début), faite une fois. */
+export async function imageDe(id: string): Promise<string> {
+  if (existsSync(imageOf(id))) return imageOf(id);
+  const tmp = imageOf(id).replace(/\.jpg$/, ".tmp.jpg");
+  await ffmpeg(["-ss", "1", "-i", fileOf(id), "-frames:v", "1", "-vf", "scale=720:-2", "-q:v", "4", "-y", tmp]);
+  await rename(tmp, imageOf(id));
+  return imageOf(id);
+}
+
+/** L'aperçu d'un passage, pour le regarder avant de choisir : le passage exact, en petit (640 px), sans montage.
+ *  Le passage brut téléchargé pour l'aperçu resservira au montage du Short. */
+const apercusEnCours = new Map<string, Promise<string>>();
+export function apercu(videoId: string, p: Passage, autres: Passage[]): Promise<string> {
+  const f = path.join(SOURCES, videoId, `apercu-${p.start}-${p.end}.mp4`);
+  if (existsSync(f)) return Promise.resolve(f);
+  const deja = apercusEnCours.get(f);
+  if (deja) return deja;
+  const fait = (async () => {
+    const input = await passageBrut(videoId, p, autres);
+    const { duration, hasAudio } = await probe(input);
+    const len = p.end - p.start;
+    const offset = Math.max(0, Math.min(p.start - marge(p).from, Math.max(0, duration - len)));
+    const tmp = f.replace(/\.mp4$/, ".tmp.mp4");
+    await ffmpeg([
+      "-ss", offset.toFixed(2), "-i", input, "-t", String(len), "-vf", "scale=640:-2,fps=30",
+      ...(hasAudio ? ["-c:a", "aac", "-b:a", "96k"] : ["-an"]),
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", tmp,
+    ]);
+    await rename(tmp, f);
+    return f;
+  })().finally(() => apercusEnCours.delete(f));
+  apercusEnCours.set(f, fait);
+  return fait;
 }
 
 /** Le montage vertical : la webcam entière en haut si c'est un stream de jeu, sinon le montage auto par zones. */

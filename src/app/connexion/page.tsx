@@ -64,34 +64,19 @@ function Formulaire() {
           <p className="cx-mention">En continuant, tu acceptes l&apos;utilisation d&apos;un cookie pour rester connecté. <Link href="/">Retour à l&apos;accueil</Link></p>
         </div>
       </div>
-      <Visuel videoId={videoId} />
+      <Visuel />
     </section>
   );
 }
 
-/** La moitié droite : une vidéo longue qui devient des Shorts, en une image. Si on venait d'une vidéo, c'est elle. */
-function Visuel({ videoId }: { videoId: string | null }) {
-  const image = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null;
+/** La moitié droite : les objets de ClipFirst qui flottent, sans cadre ni texte. */
+function Visuel() {
   return (
     <div className="cx-droite" aria-hidden>
-      <div className="cx-scene">
-        <div className="cx-long">
-          {image ? <img src={image} alt="" referrerPolicy="no-referrer" /> : <img className="cx-icone" src="/3d/play.webp" alt="" />}
-          <span className="cx-tag">Vidéo longue</span>
-        </div>
-        <img className="cx-ciseaux" src="/3d/scissors.webp" alt="" />
-        <div className="cx-shorts">
-          {[22, 50, 78].map((x, i) => (
-            <div key={x} className={`cx-short s${i}`}>
-              {image ? <img src={image} alt="" referrerPolicy="no-referrer" style={{ objectPosition: `${x}% 50%` }} /> : <img className="cx-icone" src={["/3d/flame.webp", "/3d/bolt.webp", "/3d/clap.webp"][i]} alt="" />}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="cx-slogan">
-        <b>Une vidéo qui cartonne.<br /><span className="it acc">Tes meilleurs Shorts.</span></b>
-        <span>ClipFirst trouve les passages les plus viraux et les monte pour toi.</span>
-      </div>
+      <img className="cx-o o1" src="/3d/play.webp" alt="" />
+      <img className="cx-o o2" src="/3d/scissors.webp" alt="" />
+      <img className="cx-o o3" src="/3d/flame.webp" alt="" />
+      <img className="cx-o o4" src="/3d/bolt.webp" alt="" />
     </div>
   );
 }

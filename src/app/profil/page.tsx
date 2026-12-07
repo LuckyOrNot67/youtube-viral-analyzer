@@ -52,7 +52,7 @@ export default function Profil() {
         </div>
         <div className="pf-ligne">
           <span className="pf-l">Offre</span>
-          <span className="pf-v">{offre ? <>{offre.nom} · {euros(c?.periode === "annee" ? offre.prixMoisAnnuel : offre.prixMois)} / mois{c?.periode === "annee" ? ", à l'année" : ""}</> : "Pas d'abonnement : tes Shorts ont un filigrane"}</span>
+          <span className="pf-v">{offre ? <>{offre.nom} · {euros(c?.periode === "annee" ? offre.prixMoisAnnuel : offre.prixMois)} / mois{c?.periode === "annee" ? ", à l'année" : ""}</> : "Pas d'abonnement"}</span>
           {abonne
             ? <span className="row" style={{ gap: 8 }}><button className="btn sm ghost" onClick={() => setPaywall(true)}>Changer</button>{infos && !infos.paiement && <button className="btn sm ghost" onClick={resilier}>Arrêter</button>}</span>
             : <button className="btn sm lime" onClick={() => setPaywall(true)}>Voir les offres</button>}
@@ -67,13 +67,15 @@ export default function Profil() {
             <div className="pf-grille">
               {shorts.map((s) => (
                 <article key={s.id} className="pf-short">
-                  <div className={`pf-media ${s.rendu}`}><video src={`/api/short/${s.id}?fichier=1&v=${version}#t=0.5`} controls playsInline preload="metadata" /></div>
+                  <div className={`pf-media ${s.rendu}`}>{abonne
+                    ? <video key={version} src={`/api/short/${s.id}?fichier=1#t=0.5`} controls playsInline preload="metadata" />
+                    : <img src={`/api/short/${s.id}?image=1`} alt="" />}</div>
                   <b className="pf-titre">{s.titre}</b>
                   <span className="small pf-meta">{s.videoTitre}</span>
                   <span className="small pf-meta">{quand(s.at)} · {s.rendu === "vertical" ? "Vertical" : "Horizontal"} · {fmtDur(s.duree)}</span>
                   {abonne
                     ? <a className="btn sm lime" href={`/api/short/${s.id}?fichier=1&telecharger=1`} download><Download size={15} /> Télécharger</a>
-                    : <button className="btn sm ghost" onClick={() => setPaywall(true)}><Download size={15} /> Télécharger sans filigrane</button>}
+                    : <button className="btn sm ghost" onClick={() => setPaywall(true)}><Download size={15} /> Débloquer</button>}
                 </article>
               ))}
             </div>

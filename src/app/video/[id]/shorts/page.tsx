@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Download, Loader2, Lock, Monitor, Play, RotateCcw, Scissors, Smartphone, X } from "lucide-react";
 import { fmtDur, fmtScore } from "@/components/bits";
 import { CopierLegende, useShort, type Demande, type Rendu } from "@/components/atelier";
@@ -13,7 +13,7 @@ import { siDeconnecte } from "@/components/session";
 // Les Shorts d'une vidéo, sur leur propre page, en quatre temps (rappelés à gauche sur ordinateur) :
 //   1. la vidéo ; 2. le clip : l'extrait choisi se lit en grand, les autres sont dans la bande en dessous ;
 //   3. le format (vertical ou horizontal), puis le montage, suivi en direct ;
-//   4. le Short prêt (avec filigrane) : « Débloquer mon Short » ouvre les offres.
+//   4. le Short prêt (une image) : « Débloquer mon Short » ouvre les offres, puis le Short tourne au centre, à télécharger.
 
 type Detail = { video: ScoredVideo; channel: Channel };
 type ExtraitsRes = { extraits: Extrait[]; moments: MomentCite[]; source: "gemini" | "commentaires"; avertissement: string | null; formule: { nom: string; shortsParVideo: number }; expireLe: number };
@@ -139,9 +139,9 @@ export default function ShortsPage() {
 
         {(state === "load" || p) && (
           <div className="cl-ecran">
-            {p && joue
-              ? <iframe key={`${p.start}-${p.end}`} src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1&autoplay=1&controls=0&modestbranding=1&start=${p.start}&end=${p.end}`} title={p.titre} allow="autoplay; encrypted-media" />
-              : <img src={miniature(id)} onError={repli(id)} alt="" referrerPolicy="no-referrer" className={state === "load" ? "flou" : ""} />}
+            {p
+              ? <Extrait key={`${p.start}-${p.end}`} videoId={id} p={p} auto={joue} />
+              : <img src={miniature(id)} onError={repli(id)} alt="" referrerPolicy="no-referrer" className="flou" />}
             {state === "load" && (
               <ol className="cl-attente" aria-live="polite">
                 {ETAPES.map((e, i) => {
@@ -154,16 +154,10 @@ export default function ShortsPage() {
               </ol>
             )}
             {p && (
-              <>
-                <Filigrane />
-                <span className="cl-ecran-haut">
-                  {p.note !== null && <span className="stk lime">{fmtScore(p.note)}<small>/10</small></span>}
-                  <span className="tc">{horo(p.start)} – {horo(p.end)}</span>
-                </span>
-                {!joue
-                  ? <button className="cl-play" onClick={() => setJoue(true)} aria-label="Voir l'extrait"><Play size={28} fill="currentColor" /></button>
-                  : <button className="cl-rejouer" onClick={() => { setJoue(false); requestAnimationFrame(() => setJoue(true)); }} aria-label="Revoir l'extrait"><RotateCcw size={16} /></button>}
-              </>
+              <span className="cl-ecran-haut">
+                {p.note !== null && <span className="stk lime">{fmtScore(p.note)}<small>/10</small></span>}
+                <span className="tc">{horo(p.start)} – {horo(p.end)}</span>
+              </span>
             )}
           </div>
         )}
@@ -258,21 +252,31 @@ function ChoixFormatModal({ videoId, onChoix, onClose }: { videoId: string; onCh
   );
 }
 
-/** « ClipFirst » en travers de l'extrait : on le voit, mais une capture d'écran ne sert à rien. */
-function Filigrane() {
-  return <span className="filigrane" aria-hidden><span>ClipFirst</span><span>ClipFirst</span><span>ClipFirst</span></span>;
+/** L'extrait, lu depuis notre serveur (le lecteur YouTube demande parfois de se connecter). Il se prépare dès qu'il
+ *  est choisi ; un clic le lance ou le met en pause. `auto` : lancé tout de suite (on vient de toucher le clip). */
+function Extrait({ videoId, p, auto }: { videoId: string; p: Passage; auto: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [etat, setEtat] = useState<"charge" | "pause" | "lecture" | "erreur">("charge");
+  const basculer = () => { const v = ref.current; if (!v || etat === "charge" || etat === "erreur") return; if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  return (
+    <>
+      <video ref={ref} src={`/api/video/${videoId}/apercu?start=${p.start}&end=${p.end}`} poster={miniature(videoId)} playsInline preload="auto" autoPlay={auto}
+        onCanPlay={() => setEtat((e) => (e === "charge" ? (ref.current?.paused ? "pause" : "lecture") : e))}
+        onPlay={() => setEtat("lecture")} onPause={() => setEtat("pause")} onEnded={() => setEtat("pause")} onError={() => setEtat("erreur")}
+        onClick={basculer} />
+      {etat === "charge" && <span className="cl-charge"><Loader2 size={22} className="spin" /> Chargement de l&apos;extrait…</span>}
+      {etat === "erreur" && <span className="cl-charge">L&apos;extrait ne se charge pas. Réessaie dans un instant.</span>}
+      {etat === "pause" && <button className="cl-play" onClick={basculer} aria-label="Lire l'extrait"><Play size={28} fill="currentColor" /></button>}
+      {etat === "lecture" && <button className="cl-rejouer" onClick={() => { const v = ref.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } }} aria-label="Revoir depuis le début"><RotateCcw size={16} /></button>}
+    </>
+  );
 }
 
 /** Le montage du Short : l'écran de génération, puis le Short prêt. */
 function Creation({ videoId, d, passage, demande, onAutre }: { videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
   const { id, job, erreur } = useShort(videoId, demande);
   if (job?.etat === "pret" && id) return <Pret jobId={id} videoId={videoId} d={d} passage={passage} demande={demande} onAutre={onAutre} />;
-  return (
-    <div className="cl">
-      <Etapes cur={3} videoId={videoId} d={d} />
-      <Generation job={job} erreur={erreur} rendu={demande.rendu} onAutre={onAutre} />
-    </div>
-  );
+  return <Generation job={job} erreur={erreur} rendu={demande.rendu} onAutre={onAutre} />;
 }
 
 /** L'anneau qui se remplit et les étapes du montage, cochées au fur et à mesure. */
@@ -308,7 +312,7 @@ function Generation({ job, erreur, rendu, onAutre }: { job: ReturnType<typeof us
             <b>{pct}<small>%</small></b>
           </div>
           <div className="col" style={{ gap: 6, alignItems: "center" }}>
-            <b className="gen-titre">{pct >= 85 ? "Presque fini…" : "Ton Short se prépare…"}</b>
+            <b className="gen-titre">{pct >= 85 ? "Presque fini…" : "On prépare ton Short…"}</b>
             <span className="small">Environ une minute. Reste sur cette page.</span>
           </div>
           <ol className="gen-etapes">
@@ -328,23 +332,18 @@ function Generation({ job, erreur, rendu, onAutre }: { job: ReturnType<typeof us
   );
 }
 
-/** Le Short prêt : la vidéo montée (avec filigrane tant qu'on n'est pas abonné), d'où elle vient, son score, sa
- *  légende, et « Débloquer mon Short » (les offres). Abonné : le téléchargement direct. */
+/** Le Short prêt : une image du Short (on a déjà vu l'extrait), d'où il vient, son score, sa légende, et « Débloquer
+ *  mon Short » (les offres). Une fois débloqué : le Short au centre de l'écran, qui tourne, et « Télécharger ». */
 function Pret({ jobId, videoId, d, passage, demande, onAutre }: { jobId: string; videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
   const [abonne, setAbonne] = useState<boolean | null>(null);
   const [paywall, setPaywall] = useState(false);
-  // Change quand on s'abonne : le lecteur recharge la version sans filigrane.
-  const [version, setVersion] = useState(0);
+  const [debloque, setDebloque] = useState(false);
   useEffect(() => { infosCompte().then((i) => setAbonne(Boolean(i.compte?.formule))).catch(() => setAbonne(false)); }, []);
-  const telecharger = () => {
-    const a = document.createElement("a");
-    a.href = `/api/short/${jobId}?fichier=1&telecharger=1`; a.download = "";
-    document.body.appendChild(a); a.click(); a.remove();
-  };
+  if (debloque) return <Reel jobId={jobId} passage={passage} demande={demande} onRetour={() => setDebloque(false)} />;
   return (
     <div className="cl">
       <Etapes cur={4} videoId={videoId} d={d} />
-      {paywall && <Paywall derniereOffre titre="Débloque ton Short." onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setVersion((v) => v + 1); telecharger(); }} />}
+      {paywall && <Paywall derniereOffre titre="Débloque ton Short." onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setDebloque(true); window.scrollTo(0, 0); }} />}
       <div className={`pr ${demande.rendu}`}>
         <div className="pr-infos">
           <button className="row small pr-retour" onClick={onAutre}><ArrowLeft size={15} /> Choisir un autre clip</button>
@@ -365,13 +364,36 @@ function Pret({ jobId, videoId, d, passage, demande, onAutre }: { jobId: string;
             </div>
           )}
           {abonne
-            ? <button className="btn lime pr-go" onClick={telecharger}><Download size={19} /> Télécharger le Short</button>
+            ? <button className="btn lime pr-go" onClick={() => setDebloque(true)}><Download size={19} /> Voir et télécharger</button>
             : <button className="btn lime pr-go" disabled={abonne === null} onClick={() => setPaywall(true)}><Lock size={18} /> Débloquer mon Short</button>}
-          <span className="small pr-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)}{abonne === false ? " · sans filigrane une fois débloqué" : ""}</span>
+          <span className="small pr-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)} · qualité d&apos;origine</span>
         </div>
         <div className={`pr-media ${demande.rendu}`}>
-          <video key={version} src={`/api/short/${jobId}?fichier=1&v=${version}`} controls autoPlay playsInline />
+          <img src={`/api/short/${jobId}?image=1`} alt="Image du Short" />
+          {!abonne && <span className="pr-cadenas"><Lock size={22} /></span>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Le Short débloqué, au centre de l'écran : il tourne, et on le télécharge d'un clic. */
+function Reel({ jobId, passage, demande, onRetour }: { jobId: string; passage: Passage; demande: Demande; onRetour: () => void }) {
+  const telecharger = () => {
+    const a = document.createElement("a");
+    a.href = `/api/short/${jobId}?fichier=1&telecharger=1`; a.download = "";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  return (
+    <div className={`reel ${demande.rendu}`}>
+      <button className="row small pr-retour reel-retour" onClick={onRetour}><ArrowLeft size={15} /> Retour</button>
+      <div className={`reel-media ${demande.rendu}`}>
+        <video src={`/api/short/${jobId}?fichier=1`} autoPlay loop playsInline controls />
+      </div>
+      <div className="reel-bas">
+        <span className="pr-pret"><Check size={14} /> Débloqué</span>
+        <b className="reel-titre">{passage.titre}</b>
+        <button className="btn lime reel-go" onClick={telecharger}><Download size={19} /> Télécharger le Short</button>
       </div>
     </div>
   );

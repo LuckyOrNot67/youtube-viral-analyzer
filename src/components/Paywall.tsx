@@ -6,7 +6,7 @@ import { ArrowRight, Check, Loader2, X } from "lucide-react";
 // Les offres, au moment de débloquer un Short (et depuis le profil). Une liste simple : on coche une offre, au mois ou à
 // l'année, puis « Commencer ». Fermer la fenêtre depuis un Short propose une dernière offre (l'offre Créateur à
 // l'année), une seule fois. Tant que le paiement n'est pas branché, choisir une offre l'active sans payer (mode test,
-// annoncé dans la fenêtre). Tous les prix viennent de la config : rien n'est inventé ici.
+// pas affiché). Tous les prix viennent de la config : rien n'est inventé ici.
 
 export type Offre = { id: "createur" | "expert" | "pro"; nom: string; prixMois: number; prixMoisAnnuel: number; recherchesParJour: number; videosParMois: number; shortsParVideo: number };
 export type InfosCompte = { compte: { email: string; formule: Offre["id"] | null; periode: "mois" | "annee" | null } | null; offres: Offre[]; paiement: boolean };
@@ -53,7 +53,7 @@ export function Paywall({ titre = "Débloque ton Short.", derniereOffre = false,
     else { setErr((await r.json().catch(() => ({}))).error ?? "Ça n'a pas marché. Réessaie."); setEnvoi(false); }
   };
 
-  if (derniere && offreFinale) return <DerniereOffre o={offreFinale} envoi={envoi} err={err} test={!infos?.paiement} onOui={() => activer("createur", "annee")} onNon={onClose} />;
+  if (derniere && offreFinale) return <DerniereOffre o={offreFinale} envoi={envoi} err={err} onOui={() => activer("createur", "annee")} onNon={onClose} />;
 
   const o = infos?.offres.find((x) => x.id === choix) ?? null;
   const actuelle = infos?.compte?.formule === choix && infos?.compte?.periode === periode;
@@ -64,7 +64,7 @@ export function Paywall({ titre = "Débloque ton Short.", derniereOffre = false,
         <div className="col" style={{ gap: 8 }}>
           <span className="pw-etape">Dernière étape</span>
           <b id="pw-titre" className="pw-titre">{titre}</b>
-          <span className="small pw-sous">Télécharge tes Shorts sans filigrane, en qualité d&apos;origine.</span>
+          <span className="small pw-sous">Regarde et télécharge tes Shorts, en qualité d&apos;origine.</span>
         </div>
         <div className="pw-periode" role="radiogroup" aria-label="Facturation">
           <button role="radio" aria-checked={periode === "mois"} className={periode === "mois" ? "on" : ""} onClick={() => setPeriode("mois")}>Mensuel</button>
@@ -91,7 +91,7 @@ export function Paywall({ titre = "Débloque ton Short.", derniereOffre = false,
           <div className="pw-debloque">
             <b>Ce que tu débloques</b>
             <ul>
-              <li><Check size={16} /> Téléchargement sans filigrane</li>
+              <li><Check size={16} /> Tes Shorts à télécharger</li>
               <li><Check size={16} /> Qualité d&apos;origine, vertical ou horizontal</li>
               <li><Check size={16} /> {o.shortsParVideo} Shorts par vidéo, {o.videosParMois} vidéos par mois</li>
               <li><Check size={16} /> {o.recherchesParJour} recherches par jour</li>
@@ -103,14 +103,13 @@ export function Paywall({ titre = "Débloque ton Short.", derniereOffre = false,
           {envoi ? <Loader2 size={18} className="spin" /> : null}{actuelle ? "Ton offre actuelle" : "Commencer"}{!envoi && !actuelle && <ArrowRight size={18} />}
         </button>
         {o && <span className="small pw-total">{periode === "annee" ? `${euros(parAn(o))} par an, soit ${euros(o.prixMoisAnnuel)} par mois.` : `${euros(o.prixMois)} par mois.`}</span>}
-        {infos && !infos.paiement && <p className="pw-test small">Mode test : le paiement n&apos;est pas encore branché. « Commencer » active l&apos;offre tout de suite, sans payer.</p>}
       </div>
     </div>
   );
 }
 
 /** La dernière offre, à la fermeture des offres : Créateur à l'année, avec la remise réelle sur le prix au mois. */
-function DerniereOffre({ o, envoi, err, test, onOui, onNon }: { o: Offre; envoi: boolean; err: string | null; test: boolean; onOui: () => void; onNon: () => void }) {
+function DerniereOffre({ o, envoi, err, onOui, onNon }: { o: Offre; envoi: boolean; err: string | null; onOui: () => void; onNon: () => void }) {
   return (
     <div className="apercu" role="dialog" aria-modal="true" aria-labelledby="do-titre" onClick={onNon}>
       <div className="do" onClick={(e) => e.stopPropagation()}>
@@ -121,12 +120,11 @@ function DerniereOffre({ o, envoi, err, test, onOui, onNon }: { o: Offre; envoi:
         <div className="do-carte">
           <span className="row" style={{ gap: 8, justifyContent: "center" }}><b>{o.nom} à l&apos;année</b><span className="pw-reco">−{remise(o)} %</span></span>
           <span className="do-prix"><s>{euros(o.prixMois)}</s><b>{euros(o.prixMoisAnnuel)}</b><small>/mois</small></span>
-          <span className="small">{euros(parAn(o))} par an, soit 2 mois offerts. Tes Shorts sans filigrane.</span>
+          <span className="small">{euros(parAn(o))} par an, soit 2 mois offerts.</span>
         </div>
         {err && <div className="notice bad" role="alert">{err}</div>}
         <button className="btn lime pw-go" disabled={envoi} onClick={onOui}>{envoi && <Loader2 size={18} className="spin" />}Profiter de l&apos;offre</button>
         <button className="do-non" onClick={onNon}>Non merci</button>
-        {test && <p className="pw-test small">Mode test : l&apos;offre s&apos;active sans payer.</p>}
       </div>
     </div>
   );
