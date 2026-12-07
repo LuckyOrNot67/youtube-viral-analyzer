@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Loader2, Play, Scissors, X } from "lucide-react";
-import { fmtAge, fmtDur, fmtNum, fmtScore, punch } from "@/components/bits";
+import { fmtAge, fmtDur, fmtNum, fmtScore } from "@/components/bits";
 import { ChoixRendu, Tuile, type Rendu } from "@/components/atelier";
 import type { Channel, Extrait, MomentCite, ScoredVideo } from "@/lib/types";
 
@@ -93,30 +93,33 @@ export default function VideoPage() {
             )}
         </div>
         <div className="vp-infos">
-          <h1 className="vp-title">{v.title}</h1>
-          <div className="vp-meta">
+          <span className="vp-chaine">
             {channel.avatar && <img referrerPolicy="no-referrer" src={channel.avatar} alt="" />}
-            <b>{channel.title}</b><i>·</i>
-            <span>{fmtNum(v.views)} vues</span><i>·</i>
-            <span>{fmtAge(s.ageJours)}</span>
-          </div>
-          <div className="vp-score">
-            <span className="vp-n" title="Score de viralité">{fmtScore(s.score)}<small>/10</small></span>
-            <div className="vp-score-txt">
-              <span className="vp-score-l">Score de viralité</span>
-              <span className="vp-jauge" aria-hidden><span style={{ width: `${Math.max(0, Math.min(10, s.score)) * 10}%` }} /></span>
-              <span className="vp-why">{punch(s)}</span>
-            </div>
-          </div>
-          <details className="more">
-            <summary>Comment ce score est calculé</summary>
-            <div className="card col" style={{ gap: 10, marginTop: 8 }}>
-              {(s.points ?? []).map((p) => <Crit key={p.critere} label={p.critere} detail={p.detail} pts={p.points} />)}
-              <div className="crit total"><span>Total</span><span className="dim">{s.totalPoints !== undefined ? `${fmtScore(s.totalPoints)} points, ramenés à une note sur 10` : ""}</span><span className="p">{fmtScore(s.score)}/10</span></div>
-            </div>
-          </details>
+            {channel.title}
+          </span>
+          <h1 className="vp-title">{v.title}</h1>
         </div>
       </article>
+
+      <div className="vp-chiffres">
+        <div className="vp-c">
+          <b>{fmtScore(s.score)}<small>/10</small></b>
+          <span className="vp-jauge" aria-hidden><span style={{ width: `${Math.max(0, Math.min(10, s.score)) * 10}%` }} /></span>
+          <span>Score de viralité</span>
+        </div>
+        {s.base.ratio !== null && s.base.ratio >= 1.5
+          ? <div className="vp-c"><b>{s.base.ratio >= 10 ? Math.round(s.base.ratio) : fmtScore(s.base.ratio)}×</b><span>plus de vues que d&apos;habitude</span></div>
+          : <div className="vp-c"><b>{fmtNum(s.vuesParJour)}</b><span>vues par jour</span></div>}
+        <div className="vp-c"><b>{fmtNum(v.views)}</b><span>vues</span></div>
+        <div className="vp-c"><b>{fmtAge(s.ageJours).replace(/^il y a /, "")}</b><span>depuis la sortie</span></div>
+      </div>
+      <details className="more vp-detail">
+        <summary>Comment ce score est calculé</summary>
+        <div className="card col" style={{ gap: 10, marginTop: 8 }}>
+          {(s.points ?? []).map((p) => <Crit key={p.critere} label={p.critere} detail={p.detail} pts={p.points} />)}
+          <div className="crit total"><span>Total</span><span className="dim">{s.totalPoints !== undefined ? `${fmtScore(s.totalPoints)} points, ramenés à une note sur 10` : ""}</span><span className="p">{fmtScore(s.score)}/10</span></div>
+        </div>
+      </details>
 
       {s.isShort
         ? <div className="panel"><b className="panel-t">C&apos;est déjà un Short</b><p className="small">Cette vidéo est déjà au format court : il n&apos;y a rien à en sortir.</p></div>
