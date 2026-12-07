@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Loader2, Play, Scissors, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Loader2, Play, Scissors, X } from "lucide-react";
 import { fmtAge, fmtDur, fmtNum, fmtScore } from "@/components/bits";
 import { ChoixRendu, Tuile, type Rendu } from "@/components/atelier";
 import type { Channel, Extrait, MomentCite, ScoredVideo } from "@/lib/types";
@@ -65,6 +65,9 @@ export default function VideoPage() {
   const [err, setErr] = useState<string | null>(null);
   const [apercu, setApercu] = useState<{ start: number; end: number } | null>(null);
   const [joue, setJoue] = useState(false);
+  // « Trouver les Shorts » est à côté du titre ; la recherche et ses résultats s'affichent plus bas.
+  const [lance, setLance] = useState(0);
+  const [etatShorts, setEtatShorts] = useState<EtatShorts>("idle");
 
   useEffect(() => {
     api<Detail>(`/api/video/${id}`).then(setD).catch((e) => setErr(e.message));
@@ -86,7 +89,8 @@ export default function VideoPage() {
             ? <div className="player petit"><iframe src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0&playsinline=1&autoplay=1`} title={v.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /></div>
             : (
               <button type="button" className="vp-thumb" onClick={() => setJoue(true)} aria-label="Regarder la vidéo">
-                <img referrerPolicy="no-referrer" src={`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`} alt="" />
+                <img referrerPolicy="no-referrer" src={`https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg`} alt=""
+                  onError={(e) => { const i = e.currentTarget; if (!i.src.includes("hqdefault")) i.src = `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`; }} />
                 <span className="vp-play" aria-hidden><Play size={22} fill="currentColor" /></span>
                 <span className="vp-dur">{fmtDur(v.duration)}</span>
               </button>
@@ -98,6 +102,17 @@ export default function VideoPage() {
             {channel.title}
           </span>
           <h1 className="vp-title">{v.title}</h1>
+          {!s.isShort && (
+            <div className="vp-action">
+              <button className="btn lime vp-go" disabled={etatShorts === "load"}
+                onClick={() => etatShorts === "done" ? document.getElementById("shorts")?.scrollIntoView({ behavior: "smooth" }) : setLance((x) => x + 1)}>
+                {etatShorts === "load" ? <><Loader2 size={18} className="spin" /> L&apos;IA regarde la vidéo…</>
+                  : etatShorts === "done" ? <>Voir les Shorts trouvés <ArrowDown size={18} /></>
+                  : <><Scissors size={18} /> Trouver les Shorts</>}
+              </button>
+              <p>L&apos;IA garde les meilleurs passages. Tu choisis vertical ou horizontal, puis tu télécharges.</p>
+            </div>
+          )}
         </div>
       </article>
 
@@ -105,13 +120,13 @@ export default function VideoPage() {
         <div className="vp-c">
           <b>{fmtScore(s.score)}<small>/10</small></b>
           <span className="vp-jauge" aria-hidden><span style={{ width: `${Math.max(0, Math.min(10, s.score)) * 10}%` }} /></span>
-          <span>Score de viralité</span>
+          <span><L l="Score de viralité" c="Score" /></span>
         </div>
         {s.base.ratio !== null && s.base.ratio >= 1.5
-          ? <div className="vp-c"><b>{s.base.ratio >= 10 ? Math.round(s.base.ratio) : fmtScore(s.base.ratio)}×</b><span>plus de vues que d&apos;habitude</span></div>
+          ? <div className="vp-c"><b>{s.base.ratio >= 10 ? Math.round(s.base.ratio) : fmtScore(s.base.ratio)}×</b><span><L l="plus de vues que d'habitude" c="vs d'habitude" /></span></div>
           : <div className="vp-c"><b>{fmtNum(s.vuesParJour)}</b><span>vues par jour</span></div>}
         <div className="vp-c"><b>{fmtNum(v.views)}</b><span>vues</span></div>
-        <div className="vp-c"><b>{fmtAge(s.ageJours).replace(/^il y a /, "")}</b><span>depuis la sortie</span></div>
+        <div className="vp-c"><b>{fmtAge(s.ageJours).replace(/^il y a /, "")}</b><span><L l="depuis la sortie" c="en ligne" /></span></div>
       </div>
       <details className="more vp-detail">
         <summary>Comment ce score est calculé</summary>
@@ -123,9 +138,14 @@ export default function VideoPage() {
 
       {s.isShort
         ? <div className="panel"><b className="panel-t">C&apos;est déjà un Short</b><p className="small">Cette vidéo est déjà au format court : il n&apos;y a rien à en sortir.</p></div>
-        : <Shorts video={v} onVoir={(start, end) => setApercu({ start, end })} />}
+        : <Shorts video={v} lance={lance} onEtat={setEtatShorts} onVoir={(start, end) => setApercu({ start, end })} />}
     </div>
   );
+}
+
+/** Une légende de chiffre : longue sur PC, courte sur téléphone. */
+function L({ l, c }: { l: string; c: string }) {
+  return <><span className="lg-l">{l}</span><span className="lg-c">{c}</span></>;
 }
 
 function Retour() {
@@ -202,8 +222,10 @@ function SurchargeCarte({ videoId, email: avecEmail, onRetry }: { videoId: strin
 type Passage = { start: number; end: number; couverture: string; titre: string; legende: string | null; note: number | null };
 
 /** « Sortir en Short » : l'IA trouve les passages, chaque « Créer le Short » demande vertical ou horizontal. */
-function Shorts({ video, onVoir }: { video: ScoredVideo; onVoir: (start: number, end: number) => void }) {
-  const [state, setState] = useState<"idle" | "load" | "done">("idle");
+type EtatShorts = "idle" | "load" | "done";
+
+function Shorts({ video, lance, onEtat, onVoir }: { video: ScoredVideo; lance: number; onEtat: (e: EtatShorts) => void; onVoir: (start: number, end: number) => void }) {
+  const [state, setState] = useState<EtatShorts>("idle");
   const [res, setRes] = useState<ExtraitsRes | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [t0, setT0] = useState(0);
@@ -226,6 +248,14 @@ function Shorts({ video, onVoir }: { video: ScoredVideo; onVoir: (start: number,
     }
   }, [video.id]);
 
+  useEffect(() => { onEtat(state); }, [state, onEtat]);
+  // Un clic sur « Trouver les Shorts » (en haut) lance la recherche et descend jusqu'ici.
+  useEffect(() => {
+    if (!lance) return;
+    run();
+    requestAnimationFrame(() => document.getElementById("shorts")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [lance, run]);
+
   // Les passages de l'IA, sinon les moments cités dans les commentaires (45 s autour).
   const passages: Passage[] = res
     ? res.extraits.length
@@ -235,22 +265,13 @@ function Shorts({ video, onVoir }: { video: ScoredVideo; onVoir: (start: number,
     : [];
 
   return (
-    <section className="col" style={{ gap: 16 }}>
+    <section id="shorts" className="col" style={{ gap: 16, scrollMarginTop: 16 }}>
       {aChoisir !== null && (
         <ChoixRendu videoId={video.id} onClose={() => setAChoisir(null)}
           onChoix={(r) => { setCrees({ ...crees, [aChoisir]: r }); setAChoisir(null); }} />
       )}
       {state !== "idle" && <h2 className="h h-m">{passages.length ? <>{passages.length} Shorts <span className="it acc">trouvés</span></> : <>Sortir en <span className="it acc">Short</span></>}</h2>}
       {surcharge && state === "idle" && <SurchargeCarte videoId={video.id} email={surcharge.email} onRetry={run} />}
-      {state === "idle" && !surcharge && (
-        <div className="vp-cta">
-          <div>
-            <b className="vp-cta-t">Sortir des Shorts de cette vidéo</b>
-            <p className="small">L&apos;IA regarde la vidéo et garde les meilleurs passages. Tu choisis vertical ou horizontal, puis tu télécharges.</p>
-          </div>
-          <button className="btn lime vp-go" onClick={() => run()}><Scissors size={17} /> Trouver les Shorts</button>
-        </div>
-      )}
       {state === "load" && (
         <ol className="panel col small" style={{ gap: 8, listStyle: "none", margin: 0 }} aria-live="polite">
           {ETAPES.map((e, i) => {
