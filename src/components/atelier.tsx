@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Monitor, Smartphone } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { siDeconnecte } from "@/components/session";
 
-// L'atelier : le choix du format (vertical ou horizontal), la création du Short (lancée puis suivie jusqu'au fichier
+// L'atelier : la création du Short (lancée puis suivie jusqu'au fichier
 // prêt) et la légende à copier.
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -19,29 +19,6 @@ export type Rendu = "vertical" | "horizontal";
 /** Ce qu'il faut pour créer un Short : le passage, son titre et le rendu choisi. */
 export type Demande = { start: number; end: number; titre: string; rendu: Rendu };
 export type Job = { etat: "attente" | "telechargement" | "montage" | "pret" | "erreur"; progression: number; erreur: string | null };
-
-/** Les deux formats, côte à côte ; celui choisi est marqué. */
-export function ChoixFormat({ videoId, valeur, onChoix }: { videoId: string; valeur: Rendu | null; onChoix: (r: Rendu) => void }) {
-  const image = `https://i.ytimg.com/vi/${videoId}/maxres2.jpg`;
-  return (
-    <div className="formats" role="radiogroup" aria-label="Format du Short">
-      <button type="button" role="radio" aria-checked={valeur === "vertical"} className={`rendu-opt${valeur === "vertical" ? " on" : ""}`} onClick={() => onChoix("vertical")}>
-        <span className="rendu-ecran v"><img src={image} alt="" referrerPolicy="no-referrer" style={{ objectPosition: "25% 40%" }} /><img src={image} alt="" referrerPolicy="no-referrer" style={{ objectPosition: "75% 40%" }} /></span>
-        <span className="col" style={{ gap: 4 }}>
-          <b><Smartphone size={16} /> Vertical</b>
-          <span className="small">TikTok, Reels, Shorts. Le cadre suit celui qui parle.</span>
-        </span>
-      </button>
-      <button type="button" role="radio" aria-checked={valeur === "horizontal"} className={`rendu-opt${valeur === "horizontal" ? " on" : ""}`} onClick={() => onChoix("horizontal")}>
-        <span className="rendu-ecran h"><img src={image} alt="" referrerPolicy="no-referrer" /></span>
-        <span className="col" style={{ gap: 4 }}>
-          <b><Monitor size={16} /> Horizontal</b>
-          <span className="small">L&apos;image entière, rien n&apos;est coupé.</span>
-        </span>
-      </button>
-    </div>
-  );
-}
 
 /** Lance la création du Short et suit sa progression jusqu'au fichier prêt (ou à l'erreur). */
 export function useShort(videoId: string, demande: Demande) {

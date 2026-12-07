@@ -3,19 +3,17 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, Download, Loader2, Scissors, X } from "lucide-react";
+import { ArrowLeft, Check, Download, Loader2, Lock, Monitor, Play, RotateCcw, Scissors, Smartphone, X } from "lucide-react";
 import { fmtDur, fmtScore } from "@/components/bits";
-import { Cover } from "@/components/Cover";
-import { ChoixFormat, CopierLegende, useShort, type Demande, type Rendu } from "@/components/atelier";
+import { CopierLegende, useShort, type Demande, type Rendu } from "@/components/atelier";
 import { Paywall, infosCompte } from "@/components/Paywall";
 import type { Channel, Extrait, MomentCite, ScoredVideo } from "@/lib/types";
 import { siDeconnecte } from "@/components/session";
 
-// Les Shorts d'une vidéo, sur leur propre page (on revient à la vidéo d'un clic) :
-//   1. l'IA trouve les passages ; on montre les 3 plus viraux (les autres sur demande) ;
-//   2. on en choisit un, puis le format : vertical ou horizontal ;
-//   3. « Créer le Short » : le montage se fait, puis le Short s'affiche avec sa légende et son score, prêt à
-//      télécharger. Pas de texte par-dessus la vidéo.
+// Les Shorts d'une vidéo, sur leur propre page, en quatre temps (rappelés à gauche sur ordinateur) :
+//   1. la vidéo ; 2. le clip : l'extrait choisi se lit en grand, les autres sont dans la bande en dessous ;
+//   3. le format (vertical ou horizontal), puis le montage, suivi en direct ;
+//   4. le Short prêt (avec filigrane) : « Débloquer mon Short » ouvre les offres.
 
 type Detail = { video: ScoredVideo; channel: Channel };
 type ExtraitsRes = { extraits: Extrait[]; moments: MomentCite[]; source: "gemini" | "commentaires"; avertissement: string | null; formule: { nom: string; shortsParVideo: number }; expireLe: number };
@@ -25,10 +23,8 @@ const ETAPES: { id: Etape; label: string }[] = [
   { id: "video", label: "L'IA regarde la vidéo" },
   { id: "notes", label: "Notation des passages" },
 ];
-// Chaque couverture montre une autre partie de l'image, pour que les tuiles ne se ressemblent pas toutes.
-const DECALAGES = [50, 22, 78, 35, 65, 10, 90];
 
-/** Les Shorts montrés d'office : les plus viraux. */
+/** Les clips montrés d'office : les plus viraux. */
 const MONTRES = 3;
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -66,8 +62,18 @@ async function flux<T>(url: string, onLigne: (m: { etape?: Etape }) => void = ()
   throw new Error("La réponse s'est arrêtée en route. Réessaie.");
 }
 
-/** `couverture` : le texte affiché sur la couverture ; `legende` : la description et les hashtags à poster. */
+/** `couverture` : l'accroche du passage ; `legende` : la description et les hashtags à poster. */
 type Passage = { start: number; end: number; couverture: string; titre: string; legende: string | null; note: number | null };
+
+/** 754 → « 12:34 ». */
+const horo = (s: number) => {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
+  return (h ? `${h}:${String(m).padStart(2, "0")}` : String(m)) + ":" + String(x).padStart(2, "0");
+};
+const miniature = (id: string) => `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+const repli = (id: string) => (e: React.SyntheticEvent<HTMLImageElement>) => {
+  const i = e.currentTarget; if (!i.src.includes("hqdefault")) i.src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+};
 
 export default function ShortsPage() {
   const { id } = useParams<{ id: string }>();
@@ -78,11 +84,10 @@ export default function ShortsPage() {
   const [t0, setT0] = useState(0);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [surcharge, setSurcharge] = useState<Surcharge | null>(null);
-  // Le passage en lecture dans sa carte (un clic sur la carte le choisit et le lance).
-  const [lecture, setLecture] = useState<number | null>(null);
+  const [choisi, setChoisi] = useState(0);
+  const [joue, setJoue] = useState(false);
   const [tous, setTous] = useState(false);
-  const [choisi, setChoisi] = useState<number | null>(null);
-  const [rendu, setRendu] = useState<Rendu | null>(null);
+  const [format, setFormat] = useState(false);
   const [cree, setCree] = useState<{ passage: Passage; demande: Demande } | null>(null);
 
   useEffect(() => { api<Detail>(`/api/video/${id}`).then(setD).catch(() => {}); }, [id]);
@@ -108,80 +113,147 @@ export default function ShortsPage() {
       .sort((a, b) => (b.note ?? 0) - (a.note ?? 0))
     : res.moments.map((m) => ({ start: Math.max(0, m.t - 3), end: Math.min(duree, m.t + 42), couverture: m.exemples[0], titre: m.exemples[0], legende: null, note: null }));
   const montres = tous ? passages : passages.slice(0, MONTRES);
-  const p = choisi !== null ? passages[choisi] : null;
+  const p = passages[choisi] ?? null;
+  const choisir = (i: number) => { setChoisi(i); setJoue(true); };
+  const creer = (rendu: Rendu) => {
+    if (!p) return;
+    setFormat(false);
+    setCree({ passage: p, demande: { start: p.start, end: p.end, titre: p.titre, rendu } });
+    window.scrollTo(0, 0);
+  };
 
-  if (cree) return <Fini videoId={id} passage={cree.passage} demande={cree.demande} onAutre={() => { setCree(null); window.scrollTo(0, 0); }} />;
+  if (cree) return <Creation videoId={id} d={d} passage={cree.passage} demande={cree.demande} onAutre={() => { setCree(null); setJoue(false); }} />;
 
   return (
-    <div className="sp">
-      <Link href={`/video/${id}`} className="row small" style={{ gap: 6, alignSelf: "flex-start" }}><ArrowLeft size={15} /> La vidéo</Link>
-      <header className="sp-tete">
-        <h1 className="h h-l">{passages.length ? <>Choisis ton <span className="it acc">Short.</span></> : <>Les <span className="it acc">Shorts</span> de la vidéo</>}</h1>
-        {d && <p className="small sp-source">{d.channel.title} · {d.video.title}</p>}
-      </header>
-
-      {surcharge && state === "idle" && <SurchargeCarte videoId={id} email={surcharge.email} onRetry={run} />}
-      {state === "load" && (
-        <ol className="panel col sp-attente" aria-live="polite">
-          {ETAPES.map((e, i) => {
-            const cur = ETAPES.findIndex((x) => x.id === etape);
-            return i < cur
-              ? <li key={e.id} className="row">✓ {e.label}</li>
-              : i === cur ? <li key={e.id}><Waiting since={t0} label={`${e.label}…`} /></li>
-              : <li key={e.id} className="row" style={{ opacity: 0.5 }}>{e.label}</li>;
-          })}
-        </ol>
-      )}
-      {err && <div className="notice bad" role="alert">{err} <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => run()}>Réessayer</button></div>}
-      {res?.avertissement && <p className="small">{res.avertissement}</p>}
-      {res && !passages.length && <p className="sub">Aucun passage trouvé dans cette vidéo.</p>}
-
-      {passages.length > 0 && (
-        <>
-          <p className="small">Les {Math.min(MONTRES, passages.length)} passages les plus viraux de la vidéo, notés par l&apos;IA. Touche un Short pour voir l&apos;extrait et le choisir.</p>
-          <div className="sp-grille">
-            {montres.map((x, i) => (
-              <div key={`${x.start}-${x.end}`} className={`sp-carte${choisi === i ? " on" : ""}`}>
-                {lecture === i
-                  ? (
-                    <div className="sp-lecteur">
-                      <iframe src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1&autoplay=1&controls=0&modestbranding=1&start=${x.start}&end=${x.end}`} title={x.titre} allow="autoplay; encrypted-media" />
-                      <Filigrane />
-                      <span className="sp-lecteur-haut">
-                        {x.note !== null && <span className="stk lime">{fmtScore(x.note)}<small>/10</small></span>}
-                        <button className="sp-stop" onClick={() => setLecture(null)} aria-label="Arrêter la lecture"><X size={16} /></button>
-                      </span>
-                      <span className="sp-lecteur-bas">{x.couverture}</span>
-                    </div>
-                  )
-                  : (
-                    <Cover videoId={id} decale={DECALAGES[i % DECALAGES.length]} actif={choisi === i}
-                      onClick={() => { setChoisi(i); setLecture(i); }}
-                      haut={<>{x.note !== null && <span className="stk lime">{fmtScore(x.note)}<small>/10</small></span>}{choisi === i && <span className="sp-coche" aria-label="Choisi"><Check size={16} /></span>}</>}
-                      titre={x.couverture} bas={<span className="tc">{fmtDur(x.end - x.start)}</span>} />
-                  )}
-                <span className="sp-sous small">{lecture === i ? "Extrait en lecture" : choisi === i ? "Choisi · touche pour revoir" : "Touche pour voir l'extrait"} · {fmtDur(x.end - x.start)}</span>
-              </div>
-            ))}
-          </div>
-          {!tous && passages.length > MONTRES && (
-            <button className="btn ghost sm" style={{ alignSelf: "center" }} onClick={() => setTous(true)}>Voir les {passages.length - MONTRES} autres passages</button>
-          )}
-        </>
-      )}
-
-      {p && (
-        <div className="sp-barre" role="region" aria-label="Créer le Short">
-          <div className="sp-barre-in">
-            <div className="sp-barre-t"><b>Format</b><span className="small">{p.titre}</span></div>
-            <ChoixFormat videoId={id} valeur={rendu} onChoix={setRendu} />
-            <button className="btn lime sp-creer" disabled={!rendu}
-              onClick={() => { if (rendu) { setCree({ passage: p, demande: { start: p.start, end: p.end, titre: p.titre, rendu } }); window.scrollTo(0, 0); } }}>
-              <Scissors size={18} /> {rendu ? "Créer le Short" : "Choisis un format"}
-            </button>
-          </div>
+    <div className="cl">
+      <Etapes cur={2} videoId={id} d={d} />
+      <div className="cl-main">
+        <div className="cl-tete">
+          <Link href={`/video/${id}`} className="row small" style={{ gap: 6 }}><ArrowLeft size={15} /> La vidéo</Link>
+          <h1 className="cl-titre">{passages.length ? <>Choisis ton <span className="it acc">clip.</span></> : <>On cherche les <span className="it acc">meilleurs passages.</span></>}</h1>
         </div>
-      )}
+
+        {surcharge && state === "idle" && <SurchargeCarte videoId={id} email={surcharge.email} onRetry={run} />}
+        {err && <div className="notice bad" role="alert">{err} <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => run()}>Réessayer</button></div>}
+        {res && !passages.length && <p className="sub">Aucun passage trouvé dans cette vidéo.</p>}
+
+        {(state === "load" || p) && (
+          <div className="cl-ecran">
+            {p && joue
+              ? <iframe key={`${p.start}-${p.end}`} src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1&autoplay=1&controls=0&modestbranding=1&start=${p.start}&end=${p.end}`} title={p.titre} allow="autoplay; encrypted-media" />
+              : <img src={miniature(id)} onError={repli(id)} alt="" referrerPolicy="no-referrer" className={state === "load" ? "flou" : ""} />}
+            {state === "load" && (
+              <ol className="cl-attente" aria-live="polite">
+                {ETAPES.map((e, i) => {
+                  const cur = ETAPES.findIndex((x) => x.id === etape);
+                  return i < cur
+                    ? <li key={e.id} className="ok"><Check size={16} /> {e.label}</li>
+                    : i === cur || (cur < 0 && i === 0) ? <li key={e.id}><Waiting since={t0} label={`${e.label}…`} /></li>
+                    : <li key={e.id} className="plus-tard">{e.label}</li>;
+                })}
+              </ol>
+            )}
+            {p && (
+              <>
+                <Filigrane />
+                <span className="cl-ecran-haut">
+                  {p.note !== null && <span className="stk lime">{fmtScore(p.note)}<small>/10</small></span>}
+                  <span className="tc">{horo(p.start)} – {horo(p.end)}</span>
+                </span>
+                {!joue
+                  ? <button className="cl-play" onClick={() => setJoue(true)} aria-label="Voir l'extrait"><Play size={28} fill="currentColor" /></button>
+                  : <button className="cl-rejouer" onClick={() => { setJoue(false); requestAnimationFrame(() => setJoue(true)); }} aria-label="Revoir l'extrait"><RotateCcw size={16} /></button>}
+              </>
+            )}
+          </div>
+        )}
+
+        {p && (
+          <div className="cl-info">
+            <div className="col" style={{ gap: 4, minWidth: 0 }}>
+              <b className="cl-accroche">{p.couverture}</b>
+              <span className="small">{fmtDur(p.end - p.start)} · de {horo(p.start)} à {horo(p.end)}{p.note !== null ? ` · score de viralité ${fmtScore(p.note)}/10` : ""}</span>
+            </div>
+            <button className="btn lime cl-creer" onClick={() => setFormat(true)}><Scissors size={18} /> Créer le Short</button>
+          </div>
+        )}
+
+        {passages.length > 0 && (
+          <div className="cl-bande" role="listbox" aria-label="Les clips de la vidéo">
+            {montres.map((x, i) => (
+              <button key={`${x.start}-${x.end}`} role="option" aria-selected={choisi === i} className={`cl-clip${choisi === i ? " on" : ""}`} onClick={() => choisir(i)}>
+                <span className="cl-clip-img">
+                  <img src={`https://i.ytimg.com/vi/${id}/hq${(i % 3) + 1}.jpg`} onError={repli(id)} alt="" referrerPolicy="no-referrer" />
+                  {x.note !== null && <span className="stk lime">{fmtScore(x.note)}</span>}
+                  <span className="tc">{fmtDur(x.end - x.start)}</span>
+                </span>
+                <span className="cl-clip-t">{x.couverture}</span>
+                <span className="cl-clip-h">{horo(x.start)} – {horo(x.end)}</span>
+              </button>
+            ))}
+            {!tous && passages.length > MONTRES && (
+              <button className="cl-plus" onClick={() => setTous(true)}><b>+{passages.length - MONTRES}</b><span>autres clips</span></button>
+            )}
+          </div>
+        )}
+        {res?.avertissement && <p className="small">{res.avertissement}</p>}
+      </div>
+      {format && p && <ChoixFormatModal videoId={id} onChoix={creer} onClose={() => setFormat(false)} />}
+    </div>
+  );
+}
+
+/** Les quatre temps, rappelés à gauche (ordinateur). */
+function Etapes({ cur, videoId, d }: { cur: 1 | 2 | 3 | 4; videoId: string; d: Detail | null }) {
+  const noms = ["Vidéo", "Choisir le clip", "Format", "Télécharger"];
+  return (
+    <aside className="cl-etapes" aria-label="Étapes">
+      <ol>
+        {noms.map((n, i) => (
+          <li key={n} className={i + 1 < cur ? "fait" : i + 1 === cur ? "en-cours" : ""}>
+            <span className="cl-num">{i + 1 < cur ? <Check size={14} /> : i + 1}</span>
+            <span>{n}</span>
+          </li>
+        ))}
+      </ol>
+      <Link href={`/video/${videoId}`} className="cl-source">
+        <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt="" referrerPolicy="no-referrer" />
+        <span className="small">{d ? d.video.title : "La vidéo"}</span>
+      </Link>
+    </aside>
+  );
+}
+
+/** Vertical ou horizontal, en grand, avant le montage. */
+function ChoixFormatModal({ videoId, onChoix, onClose }: { videoId: string; onChoix: (r: Rendu) => void; onClose: () => void }) {
+  const [r, setR] = useState<Rendu>("vertical");
+  const image = `https://i.ytimg.com/vi/${videoId}/maxres2.jpg`;
+  useEffect(() => {
+    const t = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", t);
+    return () => document.removeEventListener("keydown", t);
+  }, [onClose]);
+  return (
+    <div className="apercu" role="dialog" aria-modal="true" aria-labelledby="fm-titre" onClick={onClose}>
+      <div className="fm" onClick={(e) => e.stopPropagation()}>
+        <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
+          <b id="fm-titre" className="fm-titre">Quel format ?</b>
+          <button className="icon-btn" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+        </div>
+        <div className="fm-choix" role="radiogroup" aria-label="Format du Short">
+          <button role="radio" aria-checked={r === "vertical"} className={`fm-opt${r === "vertical" ? " on" : ""}`} onClick={() => setR("vertical")}>
+            <span className="fm-ecran v"><img src={image} alt="" referrerPolicy="no-referrer" /></span>
+            <b><Smartphone size={16} /> Vertical</b>
+            <span className="small">TikTok, Reels, Shorts. Le cadre suit celui qui parle.</span>
+          </button>
+          <button role="radio" aria-checked={r === "horizontal"} className={`fm-opt${r === "horizontal" ? " on" : ""}`} onClick={() => setR("horizontal")}>
+            <span className="fm-ecran h"><img src={image} alt="" referrerPolicy="no-referrer" /></span>
+            <b><Monitor size={16} /> Horizontal</b>
+            <span className="small">L&apos;image entière, rien n&apos;est coupé.</span>
+          </button>
+        </div>
+        <button className="btn lime fm-go" onClick={() => onChoix(r)}><Scissors size={18} /> Générer mon Short</button>
+      </div>
     </div>
   );
 }
@@ -191,54 +263,100 @@ function Filigrane() {
   return <span className="filigrane" aria-hidden><span>ClipFirst</span><span>ClipFirst</span><span>ClipFirst</span></span>;
 }
 
-/** Le Short créé : la vidéo montée (sa création se suit dedans), sa légende à poster, son score, et le bouton pour
- *  la télécharger. */
-function Fini({ videoId, passage, demande, onAutre }: { videoId: string; passage: Passage; demande: Demande; onAutre: () => void }) {
+/** Le montage du Short : l'écran de génération, puis le Short prêt. */
+function Creation({ videoId, d, passage, demande, onAutre }: { videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
   const { id, job, erreur } = useShort(videoId, demande);
-  const [abonne, setAbonne] = useState(false);
+  if (job?.etat === "pret" && id) return <Pret jobId={id} videoId={videoId} d={d} passage={passage} demande={demande} onAutre={onAutre} />;
+  return (
+    <div className="cl">
+      <Etapes cur={3} videoId={videoId} d={d} />
+      <Generation job={job} erreur={erreur} rendu={demande.rendu} onAutre={onAutre} />
+    </div>
+  );
+}
+
+/** L'anneau qui se remplit et les étapes du montage, cochées au fur et à mesure. */
+function Generation({ job, erreur, rendu, onAutre }: { job: ReturnType<typeof useShort>["job"]; erreur: string | null; rendu: Rendu; onAutre: () => void }) {
+  // La récupération du passage ne donne pas d'avancement : l'anneau avance doucement en attendant (sans dépasser 38 %).
+  const [t0] = useState(() => Date.now());
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 250); return () => clearInterval(t); }, []);
+  const attente = 0.38 * (1 - Math.exp(-(Date.now() - t0) / 9000));
+  const prog = Math.max(job?.progression ?? 0, job?.etat === "montage" ? 0.4 : attente);
+  const pct = Math.min(99, Math.round(prog * 100));
+  const etapes = [
+    { label: "Récupération du passage", fin: 0.4 },
+    { label: rendu === "vertical" ? "Montage vertical : le cadre suit celui qui parle" : "Découpe en 16:9", fin: 0.85 },
+    { label: "Finitions et export", fin: 1 },
+  ];
+  const R = 54, C = 2 * Math.PI * R;
+  return (
+    <div className="gen" role="status" aria-live="polite">
+      {erreur ? (
+        <>
+          <b className="gen-titre">Le montage a échoué.</b>
+          <p className="small" style={{ maxWidth: 420, textAlign: "center" }}>{erreur}</p>
+          <button className="btn ghost" onClick={onAutre}><ArrowLeft size={16} /> Revenir aux clips</button>
+        </>
+      ) : (
+        <>
+          <div className="gen-anneau">
+            <svg viewBox="0 0 128 128" aria-hidden>
+              <circle cx="64" cy="64" r={R} className="fond" />
+              <circle cx="64" cy="64" r={R} className="plein" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
+            </svg>
+            <b>{pct}<small>%</small></b>
+          </div>
+          <div className="col" style={{ gap: 6, alignItems: "center" }}>
+            <b className="gen-titre">{pct >= 85 ? "Presque fini…" : "Ton Short se prépare…"}</b>
+            <span className="small">Environ une minute. Reste sur cette page.</span>
+          </div>
+          <ol className="gen-etapes">
+            {etapes.map((e, i) => {
+              const fait = prog >= e.fin, cours = !fait && (i === 0 || prog >= etapes[i - 1].fin);
+              return (
+                <li key={e.label} className={fait ? "fait" : cours ? "en-cours" : ""}>
+                  <span className="gen-puce">{fait ? <Check size={14} /> : cours ? <Loader2 size={14} className="spin" /> : null}</span>
+                  {e.label}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Le Short prêt : la vidéo montée (avec filigrane tant qu'on n'est pas abonné), d'où elle vient, son score, sa
+ *  légende, et « Débloquer mon Short » (les offres). Abonné : le téléchargement direct. */
+function Pret({ jobId, videoId, d, passage, demande, onAutre }: { jobId: string; videoId: string; d: Detail | null; passage: Passage; demande: Demande; onAutre: () => void }) {
+  const [abonne, setAbonne] = useState<boolean | null>(null);
   const [paywall, setPaywall] = useState(false);
   // Change quand on s'abonne : le lecteur recharge la version sans filigrane.
   const [version, setVersion] = useState(0);
-  useEffect(() => { infosCompte().then((i) => setAbonne(Boolean(i.compte?.formule))).catch(() => {}); }, []);
+  useEffect(() => { infosCompte().then((i) => setAbonne(Boolean(i.compte?.formule))).catch(() => setAbonne(false)); }, []);
   const telecharger = () => {
-    if (!id) return;
     const a = document.createElement("a");
-    a.href = `/api/short/${id}?fichier=1&telecharger=1`; a.download = "";
+    a.href = `/api/short/${jobId}?fichier=1&telecharger=1`; a.download = "";
     document.body.appendChild(a); a.click(); a.remove();
   };
-  const pret = job?.etat === "pret" && id;
-  const pct = Math.max(4, Math.round((job?.progression ?? 0) * 100));
   return (
-    <div className="sf">
-      {paywall && <Paywall onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setVersion((v) => v + 1); telecharger(); }} />}
-      <button className="row small" style={{ gap: 6, alignSelf: "flex-start", background: "none", border: 0, padding: 0, color: "inherit" }} onClick={onAutre}><ArrowLeft size={15} /> Choisir un autre Short</button>
-      <div className={`sf-grille ${demande.rendu}`}>
-        <div className={`sf-media ${demande.rendu}`}>
-          {pret
-            ? <video key={version} src={`/api/short/${id}?fichier=1&v=${version}`} controls autoPlay playsInline />
-            : (
-              <>
-                <img referrerPolicy="no-referrer" alt="" src={`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`}
-                  onError={(e) => { const i = e.currentTarget; if (!i.src.includes("hqdefault")) i.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`; }} />
-                <div className={`tuile-voile${erreur ? " bad" : ""}`} role="status">
-                  {erreur ? <span>{erreur}</span> : <><Loader2 size={26} className="spin" /><span>{job?.etat === "telechargement" ? "Récupération du passage…" : job?.etat === "montage" ? "Montage…" : "Préparation…"}</span><span className="bar"><span style={{ width: `${pct}%` }} /></span></>}
-                </div>
-              </>
-            )}
-        </div>
-        <div className="sf-infos">
-          <div className="sf-tete">
-          <span className={`stk ${pret ? "lime" : ""}`}>{pret ? "Ton Short est prêt" : erreur ? "Le montage a échoué" : `Montage en cours · ${pct} %`}</span>
-          <h1 className="sf-titre">{passage.titre}</h1>
-          {passage.note !== null && (
-            <div className="sf-score">
-              <b>{fmtScore(passage.note)}<small>/10</small></b>
-              <div className="col" style={{ gap: 6, minWidth: 0 }}>
-                <span className="vp-jauge" aria-hidden><span style={{ width: `${Math.max(0, Math.min(10, passage.note)) * 10}%` }} /></span>
-                <span className="small">Score de viralité du Short</span>
-              </div>
+    <div className="cl">
+      <Etapes cur={4} videoId={videoId} d={d} />
+      {paywall && <Paywall derniereOffre titre="Débloque ton Short." onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setVersion((v) => v + 1); telecharger(); }} />}
+      <div className={`pr ${demande.rendu}`}>
+        <div className="pr-infos">
+          <button className="row small pr-retour" onClick={onAutre}><ArrowLeft size={15} /> Choisir un autre clip</button>
+          <span className="pr-pret"><Check size={14} /> C&apos;est prêt</span>
+          <h1 className="pr-titre">Ton Short est <span className="it acc">prêt.</span></h1>
+          <div className="pr-source">
+            <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt="" referrerPolicy="no-referrer" />
+            <div className="col" style={{ gap: 2, minWidth: 0 }}>
+              <span className="pr-source-t">{d?.video.title ?? passage.titre}</span>
+              <span className="small">{d ? `${d.channel.title} · ` : ""}{horo(passage.start)} – {horo(passage.end)}</span>
             </div>
-          )}
+            {passage.note !== null && <span className="stk lime pr-note">{fmtScore(passage.note)}<small>/10</small> viral</span>}
           </div>
           {passage.legende && (
             <div className="sf-legende">
@@ -246,10 +364,13 @@ function Fini({ videoId, passage, demande, onAutre }: { videoId: string; passage
               <p>{passage.legende}</p>
             </div>
           )}
-          {pret
-            ? <button className="btn lime sf-dl" onClick={() => (abonne ? telecharger() : setPaywall(true))}><Download size={18} /> {abonne ? "Télécharger le Short" : "Télécharger sans filigrane"}</button>
-            : <button className="btn lime sf-dl" disabled><Loader2 size={18} className="spin" /> {erreur ? "Indisponible" : "Création…"}</button>}
-          <span className="small sf-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)}{pret && !abonne ? " · aperçu avec filigrane" : ""}</span>
+          {abonne
+            ? <button className="btn lime pr-go" onClick={telecharger}><Download size={19} /> Télécharger le Short</button>
+            : <button className="btn lime pr-go" disabled={abonne === null} onClick={() => setPaywall(true)}><Lock size={18} /> Débloquer mon Short</button>}
+          <span className="small pr-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)}{abonne === false ? " · sans filigrane une fois débloqué" : ""}</span>
+        </div>
+        <div className={`pr-media ${demande.rendu}`}>
+          <video key={version} src={`/api/short/${jobId}?fichier=1&v=${version}`} controls autoPlay playsInline />
         </div>
       </div>
     </div>
@@ -291,5 +412,5 @@ function Waiting({ since, label }: { since: number; label: string }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
   const sec = Math.max(0, Math.round((Date.now() - since) / 1000));
-  return <div className="row small" aria-live="polite"><Loader2 size={16} className="spin" /> {label} {sec > 2 ? `${sec} s` : ""}</div>;
+  return <span className="row" style={{ gap: 8 }}><Loader2 size={16} className="spin" /> {label} {sec > 2 ? `${sec} s` : ""}</span>;
 }

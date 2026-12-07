@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 
 const Body = z.object({ email: z.string().max(200), mdp: z.string().max(200) });
 
-/** Connecte l'appareil au compte. Une niche choisie avant de se connecter rejoint le compte s'il n'en a pas. */
+/** Connecte l'appareil au compte. La recherche faite juste avant sur cet appareil devient celle du compte. */
 export async function POST(req: Request) {
   try {
     const b = Body.safeParse(await req.json().catch(() => null));

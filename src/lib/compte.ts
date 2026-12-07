@@ -68,11 +68,13 @@ export function compteDeSession(token: string | undefined): Compte | null {
   return r ? versCompte(r) : null;
 }
 
-/** Une niche choisie avant de se connecter (sur un autre appareil) rejoint le compte s'il n'en a pas. */
+/** La recherche faite sur cet appareil juste avant de se connecter (mots-clés, chaînes) devient celle du compte :
+ *  c'est elle que la personne veut voir. Sans recherche sur l'appareil, le compte garde la sienne. */
 export function reprendreNiche(depuis: string, vers: string) {
   if (depuis === vers) return;
   const d = db();
-  if (d.prepare("SELECT 1 FROM niche WHERE user = ?").get(vers)) return;
+  if (!d.prepare("SELECT 1 FROM niche WHERE user = ?").get(depuis)) return;
+  d.prepare("DELETE FROM niche WHERE user = ?").run(vers);
   d.prepare("UPDATE niche SET user = ? WHERE user = ?").run(vers, depuis);
 }
 
