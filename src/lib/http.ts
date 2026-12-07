@@ -4,11 +4,15 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { QuotaError } from "./quota";
 import { YouTubeError } from "./youtube/client";
+import { compteDeSession, type Compte } from "./compte";
 
-// Identifiant anonyme (cookie) pour les limites par personne, en attendant de vrais comptes.
+// Qui fait la demande : le compte connecté (cookie de session), sinon un identifiant anonyme de l'appareil (cookie).
+// La recherche marche sans compte ; les résultats, les vidéos et les Shorts demandent d'être connecté.
 const UID = "yva_uid";
+export const SESSION = "cf_session";
 
-export async function userId(): Promise<string> {
+/** L'identifiant anonyme de l'appareil (créé au besoin). */
+export async function anonymeId(): Promise<string> {
   const jar = await cookies();
   let id = jar.get(UID)?.value;
   if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
@@ -16,6 +20,22 @@ export async function userId(): Promise<string> {
     jar.set(UID, id, { httpOnly: true, sameSite: "lax", maxAge: 365 * 86400, path: "/" });
   }
   return id;
+}
+
+/** Le compte connecté, ou null. */
+export async function compteActuel(): Promise<Compte | null> {
+  return compteDeSession((await cookies()).get(SESSION)?.value);
+}
+
+export async function userId(): Promise<string> {
+  return (await compteActuel())?.id ?? anonymeId();
+}
+
+/** Le compte connecté, sinon une erreur 401 (l'écran envoie vers la connexion). */
+export async function compteRequis(): Promise<Compte> {
+  const c = await compteActuel();
+  if (!c) throw new UserError("Connecte-toi pour continuer.", 401);
+  return c;
 }
 
 /** Erreurs connues → message clair ; le reste → message générique (le détail reste dans les journaux du serveur). */

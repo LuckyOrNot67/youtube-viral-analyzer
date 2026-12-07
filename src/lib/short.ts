@@ -2,7 +2,7 @@ import "server-only";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { ffmpeg, probe, scenesDe } from "./ai/ffmpeg";
@@ -49,6 +49,9 @@ const jobs = (g.__yvaJobs ??= new Map());
 const enCours = (g.__yvaDl ??= new Map());
 
 export const fileOf = (id: string) => path.join(DIR, `${id}.mp4`);
+/** La copie avec le filigrane ClipFirst : celle qu'on regarde tant qu'on n'est pas abonné. */
+export const filigraneOf = (id: string) => path.join(DIR, `${id}-filigrane.mp4`);
+const POLICE = path.join(process.cwd(), "assets", "fonts", "NotoSans-Regular.ttf");
 const marge = (p: Passage) => ({ from: Math.max(0, p.start - 1), to: p.end + 1 });
 const cle = (p: Passage) => { const { from, to } = marge(p); return `${from}-${to}`; };
 const sourceOf = (videoId: string, p: Passage) => path.join(SOURCES, videoId, `${cle(p)}.mp4`);
@@ -180,10 +183,25 @@ async function run(job: ShortJob, autres: Passage[], montage?: InfosMontage) {
     ...(hasAudio ? ["-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"] : []),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
     fileOf(job.id),
-  ], (sec) => { job.progression = 0.4 + 0.6 * Math.min(1, sec / len); });
+  ], (sec) => { job.progression = 0.4 + 0.45 * Math.min(1, sec / len); });
+  await poserFiligrane(job.id, (x) => { job.progression = 0.85 + 0.15 * x; });
   job.progression = 1;
   job.etat = "pret";
   logCost(job.videoId, "short", { ms: Date.now() - t0, duree: len, rendu: job.rendu });
+}
+
+/** « ClipFirst » trois fois sur l'image, en blanc translucide : on voit le Short, mais une capture d'écran ne sert à
+ *  rien. Le son est copié tel quel. Sert aussi aux Shorts faits avant le filigrane (à la première lecture). */
+export async function poserFiligrane(id: string, onProgres?: (x: number) => void): Promise<void> {
+  if (existsSync(filigraneOf(id))) return;
+  const { duration } = await probe(fileOf(id));
+  const texte = (y: string) => `drawtext=fontfile='${POLICE}':text='ClipFirst':fontcolor=white@0.38:fontsize=h/13:borderw=3:bordercolor=black@0.18:x=(w-text_w)/2:y=${y}`;
+  const tmp = filigraneOf(id).replace(/\.mp4$/, ".tmp.mp4");
+  await ffmpeg([
+    "-i", fileOf(id), "-vf", [texte("h*0.18"), texte("(h-text_h)/2"), texte("h*0.78")].join(","),
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp,
+  ], (sec) => onProgres?.(Math.min(1, sec / Math.max(1, duration))));
+  await rename(tmp, filigraneOf(id));
 }
 
 /** Le montage vertical : la webcam entière en haut si c'est un stream de jeu, sinon le montage auto par zones. */

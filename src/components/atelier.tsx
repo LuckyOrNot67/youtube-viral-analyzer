@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Monitor, Smartphone } from "lucide-react";
+import { siDeconnecte } from "@/components/session";
 
 // L'atelier : le choix du format (vertical ou horizontal), la création du Short (lancée puis suivie jusqu'au fichier
 // prêt) et la légende à copier.
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
+  const r = siDeconnecte(await fetch(url, init));
   const j = await r.json().catch(() => ({ error: "Réponse illisible." }));
   if (!r.ok) throw new Error(j.error ?? "Erreur.");
   return j as T;

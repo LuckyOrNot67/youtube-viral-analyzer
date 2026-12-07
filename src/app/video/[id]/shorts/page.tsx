@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, Download, Loader2, Play, Scissors, X } from "lucide-react";
+import { ArrowLeft, Check, Download, Loader2, Scissors, X } from "lucide-react";
 import { fmtDur, fmtScore } from "@/components/bits";
 import { Cover } from "@/components/Cover";
 import { ChoixFormat, CopierLegende, useShort, type Demande, type Rendu } from "@/components/atelier";
+import { Paywall, infosCompte } from "@/components/Paywall";
 import type { Channel, Extrait, MomentCite, ScoredVideo } from "@/lib/types";
+import { siDeconnecte } from "@/components/session";
 
 // Les Shorts d'une vidéo, sur leur propre page (on revient à la vidéo d'un clic) :
 //   1. l'IA trouve les passages ; on montre les 3 plus viraux (les autres sur demande) ;
@@ -30,7 +32,7 @@ const DECALAGES = [50, 22, 78, 35, 65, 10, 90];
 const MONTRES = 3;
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
+  const r = siDeconnecte(await fetch(url, init));
   const j = await r.json().catch(() => ({ error: "Réponse illisible." }));
   if (!r.ok) throw new Error(j.error ?? "Erreur.");
   return j as T;
@@ -43,7 +45,7 @@ class Surcharge extends Error {
 
 /** Lit une réponse envoyée ligne par ligne (une ligne JSON par étape), jusqu'au résultat. */
 async function flux<T>(url: string, onLigne: (m: { etape?: Etape }) => void = () => {}): Promise<T> {
-  const r = await fetch(url, { method: "POST" });
+  const r = siDeconnecte(await fetch(url, { method: "POST" }));
   if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error ?? "Le serveur ne répond pas. Réessaie.");
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -76,7 +78,8 @@ export default function ShortsPage() {
   const [t0, setT0] = useState(0);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [surcharge, setSurcharge] = useState<Surcharge | null>(null);
-  const [apercu, setApercu] = useState<{ start: number; end: number } | null>(null);
+  // Le passage en lecture dans sa carte (un clic sur la carte le choisit et le lance).
+  const [lecture, setLecture] = useState<number | null>(null);
   const [tous, setTous] = useState(false);
   const [choisi, setChoisi] = useState<number | null>(null);
   const [rendu, setRendu] = useState<Rendu | null>(null);
@@ -111,7 +114,6 @@ export default function ShortsPage() {
 
   return (
     <div className="sp">
-      {apercu && <Apercu videoId={id} titre={d?.video.title ?? ""} {...apercu} onClose={() => setApercu(null)} />}
       <Link href={`/video/${id}`} className="row small" style={{ gap: 6, alignSelf: "flex-start" }}><ArrowLeft size={15} /> La vidéo</Link>
       <header className="sp-tete">
         <h1 className="h h-l">{passages.length ? <>Choisis ton <span className="it acc">Short.</span></> : <>Les <span className="it acc">Shorts</span> de la vidéo</>}</h1>
@@ -136,15 +138,29 @@ export default function ShortsPage() {
 
       {passages.length > 0 && (
         <>
-          <p className="small">Les {Math.min(MONTRES, passages.length)} passages les plus viraux de la vidéo, notés par l&apos;IA. Touche celui que tu veux.</p>
+          <p className="small">Les {Math.min(MONTRES, passages.length)} passages les plus viraux de la vidéo, notés par l&apos;IA. Touche un Short pour voir l&apos;extrait et le choisir.</p>
           <div className="sp-grille">
             {montres.map((x, i) => (
               <div key={`${x.start}-${x.end}`} className={`sp-carte${choisi === i ? " on" : ""}`}>
-                <Cover videoId={id} decale={DECALAGES[i % DECALAGES.length]} actif={choisi === i}
-                  onClick={() => setChoisi(i)}
-                  haut={<>{x.note !== null && <span className="stk lime">{fmtScore(x.note)}<small>/10</small></span>}{choisi === i && <span className="sp-coche" aria-label="Choisi"><Check size={16} /></span>}</>}
-                  titre={x.couverture} bas={<span className="tc">{fmtDur(x.end - x.start)}</span>} />
-                <button className="sp-revoir small" onClick={() => setApercu({ start: x.start, end: x.end })}><Play size={13} /> Revoir le passage<span className="quand"> ({fmtDur(x.start)})</span></button>
+                {lecture === i
+                  ? (
+                    <div className="sp-lecteur">
+                      <iframe src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1&autoplay=1&controls=0&modestbranding=1&start=${x.start}&end=${x.end}`} title={x.titre} allow="autoplay; encrypted-media" />
+                      <Filigrane />
+                      <span className="sp-lecteur-haut">
+                        {x.note !== null && <span className="stk lime">{fmtScore(x.note)}<small>/10</small></span>}
+                        <button className="sp-stop" onClick={() => setLecture(null)} aria-label="Arrêter la lecture"><X size={16} /></button>
+                      </span>
+                      <span className="sp-lecteur-bas">{x.couverture}</span>
+                    </div>
+                  )
+                  : (
+                    <Cover videoId={id} decale={DECALAGES[i % DECALAGES.length]} actif={choisi === i}
+                      onClick={() => { setChoisi(i); setLecture(i); }}
+                      haut={<>{x.note !== null && <span className="stk lime">{fmtScore(x.note)}<small>/10</small></span>}{choisi === i && <span className="sp-coche" aria-label="Choisi"><Check size={16} /></span>}</>}
+                      titre={x.couverture} bas={<span className="tc">{fmtDur(x.end - x.start)}</span>} />
+                  )}
+                <span className="sp-sous small">{lecture === i ? "Extrait en lecture" : choisi === i ? "Choisi · touche pour revoir" : "Touche pour voir l'extrait"} · {fmtDur(x.end - x.start)}</span>
               </div>
             ))}
           </div>
@@ -170,19 +186,36 @@ export default function ShortsPage() {
   );
 }
 
+/** « ClipFirst » en travers de l'extrait : on le voit, mais une capture d'écran ne sert à rien. */
+function Filigrane() {
+  return <span className="filigrane" aria-hidden><span>ClipFirst</span><span>ClipFirst</span><span>ClipFirst</span></span>;
+}
+
 /** Le Short créé : la vidéo montée (sa création se suit dedans), sa légende à poster, son score, et le bouton pour
  *  la télécharger. */
 function Fini({ videoId, passage, demande, onAutre }: { videoId: string; passage: Passage; demande: Demande; onAutre: () => void }) {
   const { id, job, erreur } = useShort(videoId, demande);
+  const [abonne, setAbonne] = useState(false);
+  const [paywall, setPaywall] = useState(false);
+  // Change quand on s'abonne : le lecteur recharge la version sans filigrane.
+  const [version, setVersion] = useState(0);
+  useEffect(() => { infosCompte().then((i) => setAbonne(Boolean(i.compte?.formule))).catch(() => {}); }, []);
+  const telecharger = () => {
+    if (!id) return;
+    const a = document.createElement("a");
+    a.href = `/api/short/${id}?fichier=1&telecharger=1`; a.download = "";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
   const pret = job?.etat === "pret" && id;
   const pct = Math.max(4, Math.round((job?.progression ?? 0) * 100));
   return (
     <div className="sf">
+      {paywall && <Paywall onClose={() => setPaywall(false)} onAbonne={() => { setPaywall(false); setAbonne(true); setVersion((v) => v + 1); telecharger(); }} />}
       <button className="row small" style={{ gap: 6, alignSelf: "flex-start", background: "none", border: 0, padding: 0, color: "inherit" }} onClick={onAutre}><ArrowLeft size={15} /> Choisir un autre Short</button>
       <div className={`sf-grille ${demande.rendu}`}>
         <div className={`sf-media ${demande.rendu}`}>
           {pret
-            ? <video src={`/api/short/${id}?fichier=1`} controls autoPlay playsInline />
+            ? <video key={version} src={`/api/short/${id}?fichier=1&v=${version}`} controls autoPlay playsInline />
             : (
               <>
                 <img referrerPolicy="no-referrer" alt="" src={`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`}
@@ -214,33 +247,9 @@ function Fini({ videoId, passage, demande, onAutre }: { videoId: string; passage
             </div>
           )}
           {pret
-            ? <a className="btn lime sf-dl" href={`/api/short/${id}?fichier=1&telecharger=1`} download><Download size={18} /> Télécharger le Short</a>
+            ? <button className="btn lime sf-dl" onClick={() => (abonne ? telecharger() : setPaywall(true))}><Download size={18} /> {abonne ? "Télécharger le Short" : "Télécharger sans filigrane"}</button>
             : <button className="btn lime sf-dl" disabled><Loader2 size={18} className="spin" /> {erreur ? "Indisponible" : "Création…"}</button>}
-          <span className="small sf-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Un passage, lu dans une fenêtre par-dessus la page : on le regarde sans perdre sa place. Échap ou un clic à côté
- *  la ferme. */
-function Apercu({ videoId, titre, start, end, onClose }: { videoId: string; titre: string; start: number; end: number; onClose: () => void }) {
-  useEffect(() => {
-    const touche = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", touche);
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", touche); document.body.style.overflow = ""; };
-  }, [onClose]);
-  return (
-    <div className="apercu" role="dialog" aria-modal="true" aria-label={`Passage à ${fmtDur(start)}`} onClick={onClose}>
-      <div className="apercu-in" onClick={(e) => e.stopPropagation()}>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <span className="small" style={{ color: "#fff" }}>Passage {fmtDur(start)} → {fmtDur(end)}</span>
-          <button className="icon-btn" onClick={onClose} aria-label="Fermer" autoFocus><X size={18} /></button>
-        </div>
-        <div className="player">
-          <iframe src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&playsinline=1&autoplay=1&start=${start}&end=${end}`} title={titre} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+          <span className="small sf-meta">{demande.rendu === "vertical" ? "Vertical 1080 × 1920" : "Horizontal 1920 × 1080"} · {fmtDur(passage.end - passage.start)}{pret && !abonne ? " · aperçu avec filigrane" : ""}</span>
         </div>
       </div>
     </div>

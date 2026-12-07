@@ -5,7 +5,7 @@ import { videoDetail } from "@/lib/youtube/analyze";
 import { analyseDe, lotDe, passagesDe } from "@/lib/analyses";
 import { sousTitres } from "@/lib/sous-titres";
 import { formule } from "@/lib/quota";
-import { fail, UserError, userId, VIDEO_ID } from "@/lib/http";
+import { fail, UserError, compteRequis, VIDEO_ID } from "@/lib/http";
 import LIMITES from "@/config/limites.json";
 
 export const runtime = "nodejs";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     if (!hasDownloader()) throw new UserError("L'outil de téléchargement n'est pas installé sur le serveur (npm run setup).", 503);
     const { video } = await videoDetail(videoId);
     if (end > video.duration + 1) throw new UserError("Ce passage dépasse la fin de la vidéo.");
-    const uid = await userId();
+    const uid = (await compteRequis()).id;
 
     // Shorts inclus, plafonnés par vidéo selon la formule (les deux rendus d'un même passage comptent pour un).
     const { nom, shortsParVideo } = formule();

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ProfilBouton } from "@/components/ProfilBouton";
 
 const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
@@ -17,11 +17,8 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" data-theme="fun" className={`${sans.variable} ${mono.variable} ${serif.variable}`} suppressHydrationWarning>
-      <head>
-        {/* Thème choisi (clair ou sombre), sinon celui du téléphone, appliqué avant l'affichage. */}
-        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("yva-theme");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"fun";document.documentElement.dataset.theme=t}catch(e){}` }} />
-      </head>
+    // Le site est toujours en sombre.
+    <html lang="fr" data-theme="dark" className={`${sans.variable} ${mono.variable} ${serif.variable}`}>
       <body>
         <header className="topbar">
           <div className="topbar-in">
@@ -35,7 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </span>
               <span>Clip<span className="logo-first">First</span></span>
             </Link>
-            <ThemeToggle />
+            <ProfilBouton />
           </div>
         </header>
         <main className="wrap">{children}</main>

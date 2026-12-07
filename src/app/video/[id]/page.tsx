@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Play, Scissors } from "lucide-react";
 import { fmtAge, fmtDur, fmtNum, fmtScore } from "@/components/bits";
 import type { Channel, ScoredVideo } from "@/lib/types";
+import { siDeconnecte } from "@/components/session";
 
 // Page d'une vidéo : en un coup d'œil, la vidéo en petit (elle se lance d'un clic), son titre, ses vues, son score de
 // viralité, et « Trouver les Shorts », qui ouvre la page des Shorts (shorts/page.tsx). Tout tient dans un écran.
@@ -13,7 +14,7 @@ import type { Channel, ScoredVideo } from "@/lib/types";
 type Detail = { video: ScoredVideo; channel: Channel };
 
 async function api<T>(url: string): Promise<T> {
-  const r = await fetch(url);
+  const r = siDeconnecte(await fetch(url));
   const j = await r.json().catch(() => ({ error: "Réponse illisible." }));
   if (!r.ok) throw new Error(j.error ?? "Erreur.");
   return j as T;

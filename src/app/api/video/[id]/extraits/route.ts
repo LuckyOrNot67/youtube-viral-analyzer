@@ -2,7 +2,7 @@ import { findExtraits } from "@/lib/ai/extraits";
 import { videoDetail } from "@/lib/youtube/analyze";
 import { analyseDe, attribuerLot, coutVideo, lotDe, passagesDe } from "@/lib/analyses";
 import { assertUsage, countUsage, formule } from "@/lib/quota";
-import { fail, UserError, userId, VIDEO_ID } from "@/lib/http";
+import { fail, UserError, compteRequis, VIDEO_ID } from "@/lib/http";
 import { GeminiSurcharge } from "@/lib/ai/models";
 import { relancer, relanceEnCours } from "@/lib/relance";
 import { emailPret } from "@/lib/email";
@@ -15,7 +15,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   try {
     const { id } = await params;
     if (!VIDEO_ID.test(id)) throw new UserError("Identifiant de vidéo invalide.");
-    const uid = await userId();
+    const uid = (await compteRequis()).id;
     const { video } = await videoDetail(id);
     if (video.s.isShort) throw new UserError("C'est déjà un Short : la recherche d'extraits sert aux vidéos longues.");
     // Rouvrir une vidéo déjà analysée par la personne (moins de 7 jours) ne coûte rien.

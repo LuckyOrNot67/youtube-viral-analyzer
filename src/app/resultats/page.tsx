@@ -7,6 +7,7 @@ import { Flame, Loader2 } from "lucide-react";
 import { fmtAge, fmtDur, fmtNum, punch, ScoreBadge } from "@/components/bits";
 import { BarreNiche, type Niche } from "@/components/BarreNiche";
 import type { ScoredVideo } from "@/lib/types";
+import { siDeconnecte } from "@/components/session";
 
 // Les résultats : les vidéos qui cartonnent dans la niche, de la plus virale à la moins, avec la barre en haut pour la
 // changer à tout moment. Tout retirer ramène à la recherche. Une vidéo s'ouvre pour la sortir en Short.
@@ -37,7 +38,7 @@ function Fil({ niche, onChange }: { niche: Niche; onChange: (n: Niche) => void }
     // La niche a changé pendant le chargement : la réponse de l'ancienne est ignorée.
     let actuel = true;
     setFil(null); setErr(null);
-    fetch("/api/fil").then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Erreur."); if (actuel) setFil(j); }).catch((e) => { if (actuel) setErr(e.message); });
+    fetch("/api/fil").then(siDeconnecte).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Erreur."); if (actuel) setFil(j); }).catch((e) => { if (actuel) setErr(e.message); });
     return () => { actuel = false; };
   }, [niche]);
 
