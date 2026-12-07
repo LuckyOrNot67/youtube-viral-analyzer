@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Flame, Loader2, Play, Scissors, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Loader2, Play, Scissors, X } from "lucide-react";
 import { fmtAge, fmtDur, fmtNum, fmtScore, punch } from "@/components/bits";
 import { ChoixRendu, Tuile, type Rendu } from "@/components/atelier";
 import type { Channel, Extrait, MomentCite, ScoredVideo } from "@/lib/types";
@@ -94,21 +94,22 @@ export default function VideoPage() {
         </div>
         <div className="vp-infos">
           <h1 className="vp-title">{v.title}</h1>
-          <span className="row small" style={{ gap: 8 }}>
-            {channel.avatar && <img referrerPolicy="no-referrer" src={channel.avatar} alt="" style={{ width: 24, height: 24, borderRadius: "50%" }} />}
-            <b style={{ color: "var(--text)" }}>{channel.title}</b>
-          </span>
-          <div className="vp-stats">
-            <span><b>{fmtNum(v.views)}</b> vues</span>
+          <div className="vp-meta">
+            {channel.avatar && <img referrerPolicy="no-referrer" src={channel.avatar} alt="" />}
+            <b>{channel.title}</b><i>·</i>
+            <span>{fmtNum(v.views)} vues</span><i>·</i>
             <span>{fmtAge(s.ageJours)}</span>
-            <span><b>{fmtDur(v.duration)}</b> de vidéo</span>
           </div>
           <div className="vp-score">
             <span className="vp-n" title="Score de viralité">{fmtScore(s.score)}<small>/10</small></span>
-            <span className="vp-why"><Flame size={18} /> {punch(s)}</span>
+            <div className="vp-score-txt">
+              <span className="vp-score-l">Score de viralité</span>
+              <span className="vp-jauge" aria-hidden><span style={{ width: `${Math.max(0, Math.min(10, s.score)) * 10}%` }} /></span>
+              <span className="vp-why">{punch(s)}</span>
+            </div>
           </div>
           <details className="more">
-            <summary>Comment le score de viralité est calculé</summary>
+            <summary>Comment ce score est calculé</summary>
             <div className="card col" style={{ gap: 10, marginTop: 8 }}>
               {(s.points ?? []).map((p) => <Crit key={p.critere} label={p.critere} detail={p.detail} pts={p.points} />)}
               <div className="crit total"><span>Total</span><span className="dim">{s.totalPoints !== undefined ? `${fmtScore(s.totalPoints)} points, ramenés à une note sur 10` : ""}</span><span className="p">{fmtScore(s.score)}/10</span></div>
@@ -240,16 +241,11 @@ function Shorts({ video, onVoir }: { video: ScoredVideo; onVoir: (start: number,
       {surcharge && state === "idle" && <SurchargeCarte videoId={video.id} email={surcharge.email} onRetry={run} />}
       {state === "idle" && !surcharge && (
         <div className="vp-cta">
-          <div className="col" style={{ gap: 6 }}>
-            <b className="vp-cta-t">Sors-en des <span className="it">Shorts.</span></b>
-            <p className="small">Aucun montage à faire de ton côté : tu choisis, tu télécharges, tu postes.</p>
+          <div>
+            <b className="vp-cta-t">Sortir des Shorts de cette vidéo</b>
+            <p className="small">L&apos;IA regarde la vidéo et garde les meilleurs passages. Tu choisis vertical ou horizontal, puis tu télécharges.</p>
           </div>
-          <ol className="vp-etapes">
-            <li><span>1</span>L&apos;IA regarde toute la vidéo</li>
-            <li><span>2</span>Elle garde les meilleurs passages, notés sur 10</li>
-            <li><span>3</span>Tu choisis vertical ou horizontal, puis tu télécharges</li>
-          </ol>
-          <button className="btn lime arrowed big" onClick={() => run()}><span className="row" style={{ gap: 10 }}><Sparkles size={20} /> Trouver les Shorts</span><span className="arrow"><Scissors size={17} /></span></button>
+          <button className="btn lime vp-go" onClick={() => run()}><Scissors size={17} /> Trouver les Shorts</button>
         </div>
       )}
       {state === "load" && (
