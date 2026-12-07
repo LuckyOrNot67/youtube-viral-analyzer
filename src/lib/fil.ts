@@ -1,17 +1,24 @@
 // Les règles de la niche et du fil, pures (sans réseau ni base) pour être testées.
-// La niche : quelques mots-clés et quelques chaînes YouTube (les influenceurs que la personne suit). Le fil : leurs
-// vidéos longues récentes, de la plus virale à la moins, chacune avec ce qui l'a fait remonter (un mot, une chaîne).
+// La niche : des créateurs YouTube et des sujets. Le fil :
+//   - des créateurs seuls : leurs vidéos longues de la dernière année ;
+//   - des créateurs et des sujets : les vidéos de CES créateurs qui parlent de ces sujets, toutes dates confondues
+//     (Squeezie + « imposteur » = la série de Squeezie, pas celle d'un inconnu) ;
+//   - des sujets seuls : les vidéos en français récentes qui en parlent, toutes chaînes confondues.
+// Toujours de la plus virale à la moins, chacune avec ce qui l'a fait remonter.
 
 import { parseInput, type Parsed } from "./parse.ts";
+import { motsDe, parleDe } from "./sujet.ts";
 import type { ScoredVideo } from "./types";
 
 export const MOTS_MAX = 5;
 export const CHAINES_MAX = 10;
-/** Le fil ne garde que les vidéos de moins de 30 jours : ce qui perce en ce moment. */
-export const JOURS_MAX = 30;
-export const FIL_MAX = 40;
+/** Sans sujet, les vidéos d'un créateur de la dernière année. */
+export const JOURS_CHAINE = 365;
+/** Durée au-delà de laquelle une vidéo est longue (pas un Short), en secondes. */
+const SHORT_MAX = 180;
+export const FIL_MAX = 60;
 
-/** Les mots-clés tels que tapés : sans espaces en trop, sans doublon (casse ignorée), 5 au plus, 40 caractères chacun. */
+/** Les sujets tels que tapés : sans espaces en trop, sans doublon (casse ignorée), 5 au plus, 40 caractères chacun. */
 export function nettoyerMots(brut: string[]): string[] {
   const out: string[] = [];
   for (const m of brut.map((x) => x.trim().replace(/\s+/g, " ").slice(0, 40)).filter(Boolean)) {
@@ -32,17 +39,32 @@ export function versChaine(brut: string): Extract<Parsed, { kind: "handle" | "ch
   return { kind: "invalid", reason: "Écris le @ de la chaîne (par exemple @squeezie) ou colle son lien." };
 }
 
-/** Une source du fil : un mot-clé ou une chaîne, avec les vidéos qu'elle a ramenées. */
+type VideoBrute = { title: string; tags?: string[]; duration: number; publishedAt: string };
+
+/** Les sujets dont parle une vidéo, d'après son titre et ses tags (la description d'un créateur cite tout et
+ *  n'importe quoi : on ne la lit pas ici). */
+export function sujetsDe(v: VideoBrute, sujets: string[]): string[] {
+  return sujets.filter((s) => parleDe({ title: v.title, description: "", tags: v.tags }, motsDe(s)));
+}
+
+/** Les vidéos d'un créateur gardées dans le fil : longues ; avec des sujets, celles qui en parlent (toutes dates) ;
+ *  sans sujet, celles de la dernière année. */
+export function videosDuCreateur<V extends VideoBrute>(videos: V[], sujets: string[], now: number): V[] {
+  return videos.filter((v) => v.duration > SHORT_MAX
+    && (sujets.length ? sujetsDe(v, sujets).length > 0 : now - Date.parse(v.publishedAt) <= JOURS_CHAINE * 86400_000));
+}
+
+/** Une source du fil : un créateur ou un sujet, avec les vidéos qu'elle a ramenées. */
 export type Source = { etiquette: string; videos: ScoredVideo[] };
 export type Entree = { video: ScoredVideo; sources: string[] };
 
-/** Le fil : les vidéos longues de moins de `jours` jours de toutes les sources, sans doublon (une vidéo ramenée par
- *  deux sources garde les deux étiquettes), de la plus virale à la moins, `max` au plus. */
-export function fusionner(sources: Source[], now: number, jours = JOURS_MAX, max = FIL_MAX): Entree[] {
+/** Le fil : les vidéos longues de toutes les sources, sans doublon (une vidéo ramenée par deux sources garde les deux
+ *  étiquettes), de la plus virale à la moins, `max` au plus. */
+export function fusionner(sources: Source[], max = FIL_MAX): Entree[] {
   const parId = new Map<string, Entree>();
   for (const src of sources) {
     for (const v of src.videos) {
-      if (v.s.isShort || now - Date.parse(v.publishedAt) > jours * 86400_000) continue;
+      if (v.s.isShort) continue;
       const deja = parId.get(v.id);
       if (deja) { if (!deja.sources.includes(src.etiquette)) deja.sources.push(src.etiquette); }
       else parId.set(v.id, { video: v, sources: [src.etiquette] });
@@ -53,7 +75,7 @@ export function fusionner(sources: Source[], now: number, jours = JOURS_MAX, max
     .slice(0, max);
 }
 
-// ——— La barre de recherche unique : on tape un sujet ou un créateur, l'app propose les deux. ———
+// ——— La barre de recherche : on tape un créateur ou un sujet. ———
 
 /** Pour comparer ce qui est tapé au nom d'une chaîne : sans casse, accents, espaces ni ponctuation. */
 export const normaliser = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -72,9 +94,26 @@ export function chaineAEssayer(saisie: string): Exclude<ReturnType<typeof versCh
   return /^[A-Za-z0-9._\-·]{3,30}$/.test(colle) ? { kind: "handle", handle: `@${colle}` } : null;
 }
 
-/** Une chaîne trouvée pour la saisie passe avant le sujet si la saisie la désignait clairement, ou si elle porte
- *  exactement ce nom et pèse au moins 10 000 abonnés (« squeezie » → SQUEEZIE ; « gta » ne donne pas une petite chaîne « GTA »). */
-export function chaineDabord(saisie: string, titre: string, abonnes: number | null): boolean {
-  if (estChaineSure(saisie)) return true;
-  return normaliser(titre) === normaliser(saisie) && (abonnes ?? 0) >= 10_000;
+/** En dessous, une chaîne trouvée par son @ n'est pas proposée (sauf si on a tapé le @ soi-même) : personne ne
+ *  cherche un créateur à 3 abonnés. */
+export const ABONNES_MIN = 20_000;
+
+export type Createur = { id: string; titre: string; avatar: string | null; handle: string | null; abonnes: number | null };
+
+/** Les créateurs connus dont le nom ou le @ commence par ce qui est tapé (« squee » → Squeezie, « carl » → McFly &
+ *  Carlito), le début du nom d'abord, puis les plus gros. */
+export function createursPour(saisie: string, liste: Createur[], max = 4): Createur[] {
+  const q = normaliser(saisie);
+  if (q.length < 2) return [];
+  const rang = (c: Createur) => {
+    if (normaliser(c.titre).startsWith(q) || normaliser(c.handle ?? "").startsWith(q)) return 0;
+    const mots = c.titre.split(/[\s&\-_.]+/).map(normaliser).filter(Boolean);
+    return mots.some((m) => m.startsWith(q)) ? 1 : -1;
+  };
+  return liste
+    .map((c) => ({ c, r: rang(c) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || (b.c.abonnes ?? 0) - (a.c.abonnes ?? 0))
+    .slice(0, max)
+    .map((x) => x.c);
 }

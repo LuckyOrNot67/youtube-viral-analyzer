@@ -4,6 +4,7 @@ import { isFrench } from "../lang";
 import { parseInput, type Parsed } from "../parse";
 import { rank, scoreVideo, SHORT_MAX } from "../score";
 import { couvre, motsDe, parleDe } from "../sujet";
+import { videosDuCreateur } from "../fil";
 import type { Channel, ScoredVideo, SearchResult, Video } from "../types";
 import { channelBy, channelsByIds, searchVideoIds, snapshotsOf, uploadIds, videosByIds, YouTubeError, type SearchFilters } from "./client";
 import LIMITES from "@/config/limites.json";
@@ -64,6 +65,25 @@ export async function analyzeChannel(p: Extract<Parsed, { kind: "handle" | "chan
     type: "chaine", query, channel: ch, videos: scored, cache: true, fetchedAt: Math.min(...videos.map((v) => v.fetchedAt)),
     portee: `${videos.length} dernières vidéos de la chaîne`,
   };
+}
+
+/** Jusqu'où on fouille la chaîne d'un créateur de la niche : ses 600 dernières mises en ligne (Shorts compris), soit
+ *  ~24 unités de quota par jour et par créateur, gardées 24 h. La série « imposteur » de Squeezie remonte à des années. */
+const ARCHIVE_N = 600;
+
+/** Les vidéos d'un créateur pour le fil de la niche (voir videosDuCreateur), chacune comparée à la base habituelle de
+ *  la chaîne : le même score que sur la page de la vidéo. */
+export async function videosPourNiche(id: string, sujets: string[]): Promise<ScoredVideo[]> {
+  const ch = await resolveChannel({ kind: "channelId", id });
+  const base = await baseDe(ch);
+  const { value: archive } = await cached(`archive1:${ch.id}`, 24, async () => {
+    const ids = await uploadIds(ch.uploads, ARCHIVE_N);
+    const connues = new Map(base.map((v) => [v.id, v]));
+    const autres = await videosByIds(ids.filter((i) => !connues.has(i)));
+    return [...base, ...autres];
+  });
+  const gardees = videosDuCreateur(archive, sujets, Date.now());
+  return gardees.length ? scoreAll(gardees, new Map([[ch.id, base]]), new Map([[ch.id, ch.subs]])) : [];
 }
 
 /** Pages de recherche au plus (1 page = 50 vidéos = 1 des 100 recherches du jour, partagées par toute l'app). */

@@ -110,7 +110,7 @@ export default function VideoPage() {
 }
 
 function Retour() {
-  return <Link href="/" className="row small" style={{ gap: 6, alignSelf: "flex-start" }}><ArrowLeft size={15} /> Ton fil</Link>;
+  return <Link href="/" className="row small" style={{ gap: 6, alignSelf: "flex-start" }}><ArrowLeft size={15} /> Tes pépites</Link>;
 }
 
 /** Un passage, lu dans une fenêtre par-dessus la page : on le regarde sans perdre sa place. Échap ou un clic à côté

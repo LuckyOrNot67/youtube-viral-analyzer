@@ -1,11 +1,11 @@
 import "server-only";
 import { db } from "./db";
-import { fusionner, nettoyerMots, versChaine, CHAINES_MAX, type Entree, type Source } from "./fil";
-import { analyzeChannel, analyzeTopic, resolveChannel } from "./youtube/analyze";
+import { fusionner, nettoyerMots, sujetsDe, versChaine, CHAINES_MAX, type Entree, type Source } from "./fil";
+import { analyzeTopic, resolveChannel, videosPourNiche } from "./youtube/analyze";
 import { YouTubeError } from "./youtube/client";
 
-// La niche de chaque personne (ses mots-clés et ses influenceurs), gardée en base, et son fil : ce qui perce en ce
-// moment chez ses influenceurs et sur ses mots-clés, du plus viral au moins viral.
+// La niche de chaque personne (ses créateurs et ses sujets), gardée en base, et son fil : les vidéos qui explosent
+// chez ses créateurs et sur ses sujets, de la plus virale à la moins virale.
 
 /** Une chaîne suivie, telle qu'on la montre (retrouvée sur YouTube à l'enregistrement). */
 export type ChaineSuivie = { id: string; titre: string; avatar: string | null; handle: string | null };
@@ -40,21 +40,26 @@ export async function enregistrerNiche(uid: string, motsBruts: string[], chaines
   return { niche: { mots, chaines } };
 }
 
-/** Le fil de la niche. Les chaînes : leurs dernières vidéos, chacune comparée aux autres de la chaîne. Les
- *  mots-clés : les vidéos longues en français des 7 derniers jours qui en parlent. Tout est en cache (YouTube n'est
- *  rappelé que de temps en temps) ; une source qui échoue n'empêche pas les autres. */
+/** Le fil de la niche (voir fil.ts). Avec des créateurs, on ne cherche que dans LEURS chaînes : les sujets servent de
+ *  filtre. Sans créateur, les sujets sont cherchés sur tout YouTube (vidéos longues en français des 30 derniers
+ *  jours). Tout est en cache ; une source qui échoue n'empêche pas les autres. */
 export async function filDe(niche: Niche): Promise<{ entrees: Entree[]; echecs: string[] }> {
   const echecs: string[] = [];
   const sources: Source[] = [];
-  await Promise.all([
-    ...niche.chaines.map(async (c) => {
-      try { sources.push({ etiquette: c.titre, videos: (await analyzeChannel({ kind: "channelId", id: c.id }, c.id)).videos }); }
-      catch { echecs.push(c.titre); }
-    }),
-    ...niche.mots.map(async (m) => {
-      try { sources.push({ etiquette: `« ${m} »`, videos: (await analyzeTopic(m, { periode: "7j", duree: "longues", langue: "fr" })).videos }); }
+  if (niche.chaines.length) {
+    await Promise.all(niche.chaines.map(async (c) => {
+      try {
+        const videos = await videosPourNiche(c.id, niche.mots);
+        if (!niche.mots.length) { sources.push({ etiquette: c.titre, videos }); return; }
+        // Chaque vidéo porte le sujet dont elle parle.
+        for (const m of niche.mots) sources.push({ etiquette: `« ${m} »`, videos: videos.filter((v) => sujetsDe(v, [m]).length) });
+      } catch { echecs.push(c.titre); }
+    }));
+  } else {
+    await Promise.all(niche.mots.map(async (m) => {
+      try { sources.push({ etiquette: `« ${m} »`, videos: (await analyzeTopic(m, { periode: "30j", duree: "longues", langue: "fr" })).videos }); }
       catch (e) { if (!(e instanceof YouTubeError && e.status === 404)) echecs.push(`« ${m} »`); }
-    }),
-  ]);
-  return { entrees: fusionner(sources, Date.now()), echecs };
+    }));
+  }
+  return { entrees: fusionner(sources), echecs };
 }

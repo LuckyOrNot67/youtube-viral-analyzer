@@ -2,20 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Flame, Loader2, Pencil } from "lucide-react";
+import { Flame, Loader2 } from "lucide-react";
 import { fmtAge, fmtDur, fmtNum, punch, ScoreBadge } from "@/components/bits";
 import { BarreNiche, type Niche } from "@/components/BarreNiche";
 import type { ScoredVideo } from "@/lib/types";
 
-// L'accueil, la seule fonctionnalité de l'app : ce qui perce en ce moment dans ta niche. La première fois, on choisit
-// sa niche (des mots-clés et/ou des influenceurs) ; ensuite, leurs vidéos récentes arrivent de la plus virale à la
-// moins. Une vidéo s'ouvre pour la sortir en Short.
+// L'accueil, la seule fonctionnalité de l'app. La première fois : une barre pour choisir ses créateurs et ses sujets.
+// Ensuite : les pépites (les vidéos qui explosent), avec la barre en haut pour changer la niche à tout moment. Une
+// vidéo s'ouvre pour la sortir en Short.
 
 type Entree = { video: ScoredVideo; sources: string[] };
 
 export default function Accueil() {
   const [niche, setNiche] = useState<Niche | null | undefined>(undefined);
-  const [edition, setEdition] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,50 +24,57 @@ export default function Accueil() {
   if (err) return <div className="notice bad" role="alert" style={{ marginTop: 16 }}>{err}</div>;
   if (niche === undefined) return <div className="col" style={{ gap: 12, paddingTop: 24 }}><div className="skeleton" style={{ height: 90 }} /><div className="skeleton" style={{ height: 260 }} /></div>;
 
-  if (!niche || edition) {
+  if (!niche) {
     return (
       <section className="hero accueil">
-        <h1 className="h h-xl">Ce qui perce dans <span className="it">ta niche.</span></h1>
-        <p className="sub">Tape un sujet ou le nom d&apos;un créateur. On te montre les vidéos qui explosent en ce moment, et tu les sors en Short.</p>
-        <BarreNiche initiale={niche} onAnnuler={niche ? () => setEdition(false) : undefined} onOk={(n) => { setNiche(n); setEdition(false); }} />
+        <span className="accroche"><span className="point" aria-hidden />Pour les créateurs de Shorts</span>
+        <h1 className="h h-xl">Trouve la pépite <span className="it">avant tout le monde.</span></h1>
+        <p className="sub">Choisis tes créateurs préférés et les sujets de ta niche. On te sort leurs vidéos qui explosent, prêtes à couper en Short.</p>
+        <BarreNiche initiale={null} onOk={setNiche} />
       </section>
     );
   }
-  return <Fil niche={niche} onModifier={() => setEdition(true)} />;
+  return <Fil niche={niche} onChange={setNiche} />;
 }
 
-/** Ce qui perce en ce moment dans la niche : les vidéos longues récentes, de la plus virale à la moins. */
-function Fil({ niche, onModifier }: { niche: Niche; onModifier: () => void }) {
+/** Les pépites de la niche, de la plus virale à la moins, avec la barre en haut pour la changer à tout moment. */
+function Fil({ niche, onChange }: { niche: Niche; onChange: (n: Niche) => void }) {
   const [fil, setFil] = useState<{ entrees: Entree[]; echecs: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
+    // La niche a changé pendant le chargement : la réponse de l'ancienne est ignorée.
+    let actuel = true;
     setFil(null); setErr(null);
-    fetch("/api/fil").then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Erreur."); setFil(j); }).catch((e) => setErr(e.message));
+    fetch("/api/fil").then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Erreur."); if (actuel) setFil(j); }).catch((e) => { if (actuel) setErr(e.message); });
+    return () => { actuel = false; };
   }, [niche]);
+
+  const createurs = niche.chaines.length > 0, filtre = createurs && niche.mots.length > 0;
+  const portee = filtre ? `Leurs vidéos qui parlent de ${niche.mots.map((m) => `« ${m} »`).join(", ")}, toutes dates confondues.`
+    : createurs ? "Leurs vidéos de la dernière année." : "Les vidéos en français des 30 derniers jours qui en parlent.";
 
   return (
     <section className="col" style={{ gap: 18, paddingTop: 16 }}>
-      <div className="col" style={{ gap: 10 }}>
-        <h1 className="h h-l">Ce qui perce <span className="it acc">en ce moment</span></h1>
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-          {niche.chaines.map((c) => (
-            <span key={c.id} className="chip sm">{c.avatar && <img src={c.avatar} alt="" referrerPolicy="no-referrer" className="chip-avatar" />}{c.titre}</span>
-          ))}
-          {niche.mots.map((m) => <span key={m} className="chip sm">« {m} »</span>)}
-          <button className="chip sm" onClick={onModifier}><Pencil size={13} /> Modifier ma niche</button>
-        </div>
-        <p className="small">Leurs vidéos de moins de 30 jours, classées par score de viralité : vues par jour depuis la sortie, comparées aux vidéos habituelles de la chaîne.</p>
+      <div className="col" style={{ gap: 12 }}>
+        <h1 className="h h-l">Tes <span className="it acc">pépites.</span></h1>
+        <BarreNiche initiale={niche} onOk={onChange} auto />
+        <p className="small">{portee} Classées par score de viralité : vues par jour depuis la sortie, comparées aux vidéos habituelles de la chaîne.</p>
       </div>
 
       {err && <div className="notice bad" role="alert">{err}</div>}
       {!fil && !err && (
         <>
-          <span className="row small" style={{ gap: 8 }}><Loader2 size={15} className="spin" /> On regarde ce qui sort dans ta niche…</span>
+          <span className="row small" style={{ gap: 8 }}><Loader2 size={15} className="spin" /> On cherche les pépites…</span>
           <div className="grid-v">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" style={{ aspectRatio: "16/9" }} />)}</div>
         </>
       )}
       {fil && fil.echecs.length > 0 && <p className="small">Pas de réponse de YouTube pour {fil.echecs.join(", ")} : réessaie dans un moment.</p>}
-      {fil && !fil.entrees.length && <div className="panel"><b className="panel-t">Rien de récent dans ta niche</b><p className="small">Aucune vidéo longue de moins de 30 jours. Ajoute d&apos;autres mots-clés ou d&apos;autres influenceurs.</p></div>}
+      {fil && !fil.entrees.length && (
+        <div className="panel">
+          <b className="panel-t">{filtre ? "Aucune de leurs vidéos n'en parle" : "Rien pour l'instant"}</b>
+          <p className="small">{filtre ? "Retire un sujet pour voir toutes leurs vidéos, ou ajoute d'autres créateurs." : "Ajoute d'autres créateurs ou d'autres sujets."}</p>
+        </div>
+      )}
       {fil && fil.entrees.length > 0 && (
         <div className="grid-v">
           {fil.entrees.map(({ video: v, sources }, i) => (
