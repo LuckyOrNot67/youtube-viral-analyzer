@@ -1,10 +1,8 @@
 import "server-only";
 import { findExtraits } from "./ai/extraits";
-import { findHistoires } from "./ai/histoires";
 import { autoriserSecours, GeminiSurcharge } from "./ai/models";
 import { db } from "./db";
 import { envoyerEmail } from "./email";
-import type { Sorte } from "./format";
 import type { Video } from "./types";
 import LIMITES from "@/config/limites.json";
 
@@ -19,8 +17,8 @@ const ABANDON_MS = LIMITES.gemini.abandonApresMinutes * 60_000;
 const g = globalThis as unknown as { __yvaRelances?: Set<string> };
 const enCours = (g.__yvaRelances ??= new Set());
 
-export function relancer(sorte: Sorte, video: Video) {
-  const cle = `${sorte}:${video.id}`;
+export function relancer(video: Video) {
+  const cle = video.id;
   if (enCours.has(cle)) return;
   enCours.add(cle);
   const debut = Date.now();
@@ -28,29 +26,28 @@ export function relancer(sorte: Sorte, video: Video) {
   const essai = async () => {
     if (Date.now() - debut >= SECOURS_MS) autoriserSecours(video.id, true);
     try {
-      if (sorte === "shorts") await findExtraits(video);
-      else await findHistoires(video);
+      await findExtraits(video);
       fin();
-      await prevenir(sorte, video, true);
+      await prevenir(video, true);
     } catch (e) {
       if (e instanceof GeminiSurcharge && Date.now() - debut < ABANDON_MS) { setTimeout(essai, INTERVALLE); return; }
       fin();
       console.warn(`[relance] ${cle} abandonnée :`, (e as Error).message);
-      await prevenir(sorte, video, false);
+      await prevenir(video, false);
     }
   };
   setTimeout(essai, INTERVALLE);
 }
 
-export const relanceEnCours = (sorte: Sorte, videoId: string) => enCours.has(`${sorte}:${videoId}`);
+export const relanceEnCours = (videoId: string) => enCours.has(videoId);
 
-export function aPrevenir(email: string, sorte: Sorte, videoId: string, origine: string) {
-  db().prepare("INSERT OR REPLACE INTO a_prevenir (email, video, sorte, origine, at) VALUES (?, ?, ?, ?, ?)").run(email, videoId, sorte, origine, Date.now());
+export function aPrevenir(email: string, videoId: string, origine: string) {
+  db().prepare("INSERT OR REPLACE INTO a_prevenir (email, video, sorte, origine, at) VALUES (?, ?, 'shorts', ?, ?)").run(email, videoId, origine, Date.now());
 }
 
-async function prevenir(sorte: Sorte, video: Video, ok: boolean) {
-  const rows = db().prepare("SELECT email, origine FROM a_prevenir WHERE video = ? AND sorte = ?").all(video.id, sorte) as { email: string; origine: string }[];
-  const quoi = sorte === "shorts" ? "tes Shorts" : "tes histoires en parties";
+async function prevenir(video: Video, ok: boolean) {
+  const rows = db().prepare("SELECT email, origine FROM a_prevenir WHERE video = ?").all(video.id) as { email: string; origine: string }[];
+  const quoi = "tes Shorts";
   for (const r of rows) {
     const lien = `${r.origine}/video/${video.id}`;
     await envoyerEmail(r.email,
@@ -58,5 +55,5 @@ async function prevenir(sorte: Sorte, video: Video, ok: boolean) {
       ok ? `Bonne nouvelle : l'IA a fini de regarder « ${video.title} ».\n\nOuvre la vidéo et clique à nouveau pour voir ${quoi} : ${lien}\n\nViral Analyzer`
         : `L'IA est restée surchargée pendant 30 minutes et n'a pas pu regarder « ${video.title} ».\n\nRéessaie un peu plus tard : ${lien}\n\nViral Analyzer`);
   }
-  db().prepare("DELETE FROM a_prevenir WHERE video = ? AND sorte = ?").run(video.id, sorte);
+  db().prepare("DELETE FROM a_prevenir WHERE video = ?").run(video.id);
 }

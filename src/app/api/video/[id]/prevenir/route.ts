@@ -10,11 +10,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const { id } = await params;
     if (!VIDEO_ID.test(id)) throw new UserError("Identifiant de vidéo invalide.");
-    const b = z.object({ email: z.email().max(200), sorte: z.enum(["shorts", "histoires"]) }).safeParse(await req.json().catch(() => null));
+    const b = z.object({ email: z.email().max(200) }).safeParse(await req.json().catch(() => null));
     if (!b.success) throw new UserError("Adresse email invalide.");
     // Plus de relance en cours : l'analyse est déjà prête (ou a abandonné), il suffit de recliquer.
-    if (!relanceEnCours(b.data.sorte, id)) return NextResponse.json({ pret: true });
-    aPrevenir(b.data.email.toLowerCase(), b.data.sorte, id, new URL(req.url).origin);
+    if (!relanceEnCours(id)) return NextResponse.json({ pret: true });
+    aPrevenir(b.data.email.toLowerCase(), id, new URL(req.url).origin);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return fail(e);

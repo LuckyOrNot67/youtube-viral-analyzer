@@ -14,8 +14,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ job: str
   if (!job || job.uid !== (await userId())) return NextResponse.json({ error: "Export introuvable ou expiré." }, { status: 404 });
   const url = new URL(req.url);
   if (!url.searchParams.has("fichier")) {
-    const { etat, progression, erreur, start, end, cadrage, videoId } = job;
-    return NextResponse.json({ etat, progression, erreur, start, end, cadrage, videoId });
+    const { etat, progression, erreur, start, end, rendu, videoId } = job;
+    return NextResponse.json({ etat, progression, erreur, start, end, rendu, videoId });
   }
   if (job.etat !== "pret") return NextResponse.json({ error: "Le Short n'est pas encore prêt." }, { status: 409 });
   const s = await stat(fileOf(id)).catch(() => null);

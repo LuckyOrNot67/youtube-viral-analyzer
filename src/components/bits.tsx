@@ -38,10 +38,10 @@ export function Conf({ c }: { c: Confiance }) {
 }
 
 /** La raison en quelques mots : ce qui fait choisir cette vidéo plutôt qu'une autre. */
+/** Ce qui fait la viralité d'une vidéo, en une phrase. Les vues par jour quand elle ne dépasse pas encore sa chaîne :
+ *  une vidéo d'un jour n'a pas eu le temps de rattraper les autres, alors que le score, lui, regarde son rythme. */
 export function punch(s: Score): string {
   const r = s.base.ratio;
   if (r !== null && r >= 1.5) return `${r >= 10 ? Math.round(r) : fmtScore(r)}× plus de vues que d'habitude`;
-  if (r !== null && r < 0.8) return "Moins de vues que d'habitude";
-  if (r !== null) return "Dans la moyenne de la chaîne";
   return `${fmtNum(s.vuesParJour)} vues par jour`;
 }

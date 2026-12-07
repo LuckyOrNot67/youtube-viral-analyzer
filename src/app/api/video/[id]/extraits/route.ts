@@ -3,7 +3,6 @@ import { videoDetail } from "@/lib/youtube/analyze";
 import { analyseDe, attribuerLot, coutVideo, lotDe, passagesDe } from "@/lib/analyses";
 import { assertUsage, countUsage, formule } from "@/lib/quota";
 import { fail, UserError, userId, VIDEO_ID } from "@/lib/http";
-import { formatPour } from "@/lib/format";
 import { GeminiSurcharge } from "@/lib/ai/models";
 import { relancer, relanceEnCours } from "@/lib/relance";
 import { emailPret } from "@/lib/email";
@@ -35,7 +34,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
         // Une ligne toutes les 15 s pendant que l'IA regarde : le lien public ne coupe pas une réponse qui parle.
         const pouls = setInterval(() => send({ attente: true }), 15_000);
         // Le serveur réessaie déjà en arrière-plan : on ne relance pas Gemini une deuxième fois, l'écran attend.
-        if (relanceEnCours("shorts", id) && !analyseDe(id)) {
+        if (relanceEnCours(id) && !analyseDe(id)) {
           clearInterval(pouls); send({ surcharge: true, email: emailPret() });
           if (ouvert) try { ctl.close(); } catch {}
           return;
@@ -52,10 +51,10 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
             extraits = passagesDe(uid, id, r, lot);
           }
           const { nom, shortsParVideo } = formule();
-          send({ resultat: { ...r, extraits, format: formatPour(uid, id, "shorts"), formule: { nom, shortsParVideo }, expireLe: r.creeLe + LIMITES.analyse.conservationJours * 86400_000 } });
+          send({ resultat: { ...r, extraits, formule: { nom, shortsParVideo }, expireLe: r.creeLe + LIMITES.analyse.conservationJours * 86400_000 } });
         } catch (e) {
           // Gemini saturé : rien n'est compté, le serveur réessaie tout seul toutes les 2 minutes.
-          if (e instanceof GeminiSurcharge) { relancer("shorts", video); send({ surcharge: true, email: emailPret() }); }
+          if (e instanceof GeminiSurcharge) { relancer(video); send({ surcharge: true, email: emailPret() }); }
           else send({ error: (await fail(e).json()).error });
         } finally {
           clearInterval(pouls);

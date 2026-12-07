@@ -15,16 +15,12 @@ const H = LIMITES.cache;
 /** Base de comparaison d'une chaîne vue depuis une recherche par sujet : ses 50 dernières vidéos. */
 const BASE_N = 50;
 
-async function resolveChannel(p: Extract<Parsed, { kind: "handle" | "channelId" | "username" }>): Promise<Channel> {
+/** La chaîne désignée par un @, un identifiant ou un ancien nom d'utilisateur (gardée 7 jours). */
+export async function resolveChannel(p: Extract<Parsed, { kind: "handle" | "channelId" | "username" }>): Promise<Channel> {
   const key = p.kind === "handle" ? `ch:h:${p.handle.toLowerCase()}` : p.kind === "channelId" ? `ch:id:${p.id}` : `ch:u:${p.name.toLowerCase()}`;
   const { value } = await cached(key, H.chaineHeures, () =>
     channelBy(p.kind === "handle" ? { handle: p.handle } : p.kind === "channelId" ? { id: p.id } : { username: p.name }));
   return value;
-}
-
-async function channelVideos(ch: Channel, n: number): Promise<{ videos: Video[]; hit: boolean }> {
-  const { value, hit } = await cached(`vids:${ch.id}:${n}`, H.videoHeures, async () => videosByIds(await uploadIds(ch.uploads, n)));
-  return { videos: value, hit };
 }
 
 /** Il faut au moins ça de vidéos du même format (Shorts ou longues) pour bien comparer. */
@@ -56,17 +52,17 @@ function scoreAll(videos: Video[], pools: Map<string, Video[]>, subs: Map<string
   }));
 }
 
-export async function analyzeChannel(p: Extract<Parsed, { kind: "handle" | "channelId" | "username" }>, n: number, query: string): Promise<SearchResult> {
+/** Les dernières vidéos d'une chaîne, chacune comparée aux autres de la chaîne : la même base que la page d'une vidéo
+ *  (baseDe), pour que le score soit le même partout. */
+export async function analyzeChannel(p: Extract<Parsed, { kind: "handle" | "channelId" | "username" }>, query: string): Promise<SearchResult> {
   purge();
   const ch = await resolveChannel(p);
-  const { videos, hit } = await channelVideos(ch, n);
+  const videos = await baseDe(ch);
   if (!videos.length) throw new YouTubeError("Cette chaîne n'a aucune vidéo publique.", 404);
   const scored = scoreAll(videos, new Map([[ch.id, videos]]), new Map([[ch.id, ch.subs]]));
   return {
-    type: "chaine", query, channel: ch, videos: scored, cache: hit, fetchedAt: Math.min(...videos.map((v) => v.fetchedAt)),
-    portee: videos.length < ch.videoCount
-      ? `${videos.length} dernières vidéos analysées sur ${ch.videoCount.toLocaleString("fr-FR")} publiées`
-      : `Les ${videos.length} vidéos publiques de la chaîne`,
+    type: "chaine", query, channel: ch, videos: scored, cache: true, fetchedAt: Math.min(...videos.map((v) => v.fetchedAt)),
+    portee: `${videos.length} dernières vidéos de la chaîne`,
   };
 }
 

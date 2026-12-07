@@ -42,9 +42,9 @@ export function quotaStatus() {
 // ===== Limites par personne (identifiant anonyme en cookie, en attendant les comptes) =====
 // Deux compteurs suivent la formule : les recherches (par jour) et les vidéos analysées (par mois).
 // Les Shorts sont inclus, plafonnés par vidéo.
-export type Kind = "recherches" | "videos" | "histoires";
+export type Kind = "recherches" | "videos";
 type NomFormule = "createur" | "expert" | "pro";
-export type Formule = { id: NomFormule; nom: string; recherchesParJour: number; videosParMois: number; shortsParVideo: number; histoiresParMois: number };
+export type Formule = { id: NomFormule; nom: string; recherchesParJour: number; videosParMois: number; shortsParVideo: number };
 
 /** La formule de la personne. Sans comptes ni paiement, c'est la même pour tout le monde. */
 export function formule(): Formule {
@@ -53,14 +53,14 @@ export function formule(): Formule {
   return { id, ...F[id] };
 }
 
-const LABEL: Record<Kind, string> = { recherches: "recherches", videos: "vidéos analysées", histoires: "vidéos découpées en histoires" };
-const parMois = (k: Kind) => k === "videos" || k === "histoires";
+const LABEL: Record<Kind, string> = { recherches: "recherches", videos: "vidéos analysées" };
+const parMois = (k: Kind) => k === "videos";
 /** Période du compteur : le jour du quota YouTube, ou le mois pour les vidéos. */
 const periode = (k: Kind) => (parMois(k) ? quotaDay().slice(0, 7) : quotaDay());
 
 function limite(user: string, k: Kind): number {
   const f = formule();
-  return k === "recherches" ? f.recherchesParJour : k === "videos" ? f.videosParMois : f.histoiresParMois;
+  return k === "recherches" ? f.recherchesParJour : f.videosParMois;
 }
 
 export function usageOf(user: string, kind: Kind): number {
@@ -88,5 +88,5 @@ export function countUsage(user: string, kind: Kind, cost = 1) {
 }
 
 export function usageSummary(user: string) {
-  return { formule: formule(), compteurs: (["recherches", "videos", "histoires"] as const).map((k) => ({ kind: k, label: LABEL[k], used: usageOf(user, k), max: limite(user, k), periode: parMois(k) ? "mois" : "jour" })) };
+  return { formule: formule(), compteurs: (["recherches", "videos"] as const).map((k) => ({ kind: k, label: LABEL[k], used: usageOf(user, k), max: limite(user, k), periode: parMois(k) ? "mois" : "jour" })) };
 }

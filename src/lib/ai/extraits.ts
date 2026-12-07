@@ -12,7 +12,7 @@ import LIMITES from "@/config/limites.json";
 import STYLE from "@/config/style-tiktok.json";
 
 // Meilleurs passages d'une vidéo longue : 1) moments cités en commentaires, 2) Gemini regarde la vidéo par son
-// lien et propose des candidats minutés (le même visionnage sert aux histoires, voir visionnage.ts), 3) Claude (Haiku) lit leurs résumés et écrit la note, le titre, la légende et
+// lien et propose des candidats minutés (visionnage.ts), 3) Claude (Haiku) lit leurs résumés et écrit la note, le titre, la légende et
 // les hashtags de chaque Short, 4) contrôles sans IA.
 
 export { DUREE_MAX_VIDEO } from "./visionnage";

@@ -17,12 +17,6 @@
     "videoHeures": 6,
     "extraitsHeures": 168
   },
-  "videosParChaine": [
-    50,
-    100,
-    200,
-    500
-  ],
   "commentairesMax": 300,
   "short": {
     "dureeMin": 10,
@@ -37,8 +31,7 @@
       "prixMoisAnnuel": 16.58,
       "recherchesParJour": 10,
       "videosParMois": 25,
-      "shortsParVideo": 5,
-      "histoiresParMois": 10
+      "shortsParVideo": 5
     },
     "expert": {
       "nom": "Expert",
@@ -46,8 +39,7 @@
       "prixMoisAnnuel": 33.25,
       "recherchesParJour": 25,
       "videosParMois": 55,
-      "shortsParVideo": 10,
-      "histoiresParMois": 20
+      "shortsParVideo": 10
     },
     "pro": {
       "nom": "Pro",
@@ -55,14 +47,25 @@
       "prixMoisAnnuel": 66.58,
       "recherchesParJour": 50,
       "videosParMois": 100,
-      "shortsParVideo": 20,
-      "histoiresParMois": 60
+      "shortsParVideo": 20
     }
   },
   "offresSpeciales": {
     "_note": "Pas encore branchées : elles arrivent avec les comptes et Whop. La semaine n'est jamais affichée sur la page des tarifs, elle est proposée par email à qui a fait l'aperçu sans payer. Le pass à vie n'existe que pendant le lancement.",
-    "semaine": { "nom": "Essai 7 jours", "prix": 6.99, "recherchesParJour": 5, "videosParSemaine": 6, "shortsParVideo": 5, "histoiresParSemaine": 2, "relanceApresHeures": 24 },
-    "vie": { "nom": "Pass à vie", "prix": 249, "places": 300, "commeFormule": "createur" }
+    "semaine": {
+      "nom": "Essai 7 jours",
+      "prix": 6.99,
+      "recherchesParJour": 5,
+      "videosParSemaine": 6,
+      "shortsParVideo": 5,
+      "relanceApresHeures": 24
+    },
+    "vie": {
+      "nom": "Pass à vie",
+      "prix": 249,
+      "places": 300,
+      "commeFormule": "createur"
+    }
   },
   "gemini": {
     "_note": "Gemini Flash-Lite saturé : le serveur le réessaie toutes les 2 min. Au bout de secoursApresMinutes, il passe au modèle de secours (2,5 fois plus cher, 5 fois à partir de 2027) pour que personne n'attende trop. Abandon après abandonApresMinutes.",
@@ -76,17 +79,5 @@
     "personnesParLot": 10,
     "passagesMax": 30,
     "conservationJours": 7
-  },
-  "histoires": {
-    "_note": "Histoires = toute la vidéo en parties qui se suivent (Partie 1, 2, 3…), à poster l'une après l'autre. L'IA trouve où la vidéo devient intéressante, où elle se termine, et les fins de phrase où couper proprement. La durée de partie se choisit avant (une découpe par durée) ; seules les durées qui donnent au moins `partiesMin` parties sont proposées. Gemini décide chaque coupure (la durée varie autour de celle choisie) et chaque partie reprend 2 à 3 s de la précédente. Chaque heure de vidéo découpée compte pour 1 sur le compteur histoires, toutes ses parties sont incluses.",
-    "dureeMin": 120,
-    "partieMax": 180,
-    "recul": 3,
-    "partiesMin": 3,
-    "durees": [
-      60,
-      120,
-      180
-    ]
   }
 }
