@@ -21,9 +21,9 @@ import LIMITES from "@/config/limites.json";
 // - horizontal (1920×1080) : l'image entière.
 // Décision du fondateur (01/11/2026), contraire aux règles développeur YouTube (III.E.1) : voir docs/RECAP.md.
 //
-// Pour que YouTube ne bloque pas le serveur, on télécharge le moins possible : un passage téléchargé sert à tout le
-// monde pendant 7 jours. Au premier export, on prend d'abord le passage demandé (pour ne pas faire attendre), puis
-// tous les autres passages proposés à la personne, en un seul appel.
+// Pour que YouTube ne bloque pas le serveur, on télécharge le moins possible : seulement le passage regardé ou monté,
+// et un passage téléchargé sert à tout le monde pendant 7 jours. Si YouTube demande sa vérification anti-robot, on
+// arrête de lui demander quoi que ce soit pendant 30 minutes (insister prolonge le blocage).
 
 const YTDLP = process.env.YTDLP_PATH ?? path.join(process.cwd(), ".cache/ytdlp/bin/yt-dlp");
 const DIR = path.join(process.cwd(), ".cache", "shorts");
@@ -43,7 +43,11 @@ export type ShortJob = {
 };
 export type Passage = { start: number; end: number };
 
-const g = globalThis as unknown as { __yvaJobs?: Map<string, ShortJob>; __yvaDl?: Map<string, { cles: Set<string>; fin: Promise<void> }> };
+const g = globalThis as unknown as { __yvaJobs?: Map<string, ShortJob>; __yvaDl?: Map<string, { cles: Set<string>; fin: Promise<void> }>; __yvaBloque?: number };
+const PAUSE_BLOCAGE_MS = 30 * 60_000;
+const MSG_BLOCAGE = "YouTube bloque les téléchargements depuis ce serveur pour le moment (vérification anti-robot). Réessaie dans 30 minutes.";
+/** YouTube bloque les téléchargements en ce moment (jusqu'à cette heure) : on ne lui demande rien. */
+export const youtubeBloque = () => (g.__yvaBloque ?? 0) > Date.now();
 const jobs = (g.__yvaJobs ??= new Map());
 /** Téléchargements en cours, par vidéo : les passages qu'ils vont rapporter. */
 const enCours = (g.__yvaDl ??= new Map());
@@ -124,10 +128,7 @@ async function passageBrut(videoId: string, p: Passage, autres: Passage[]): Prom
   await telecharger(videoId, [p]);
   const f = trouver(videoId, p);
   if (!f) throw new Error("Le téléchargement du passage a échoué. Réessaie dans un instant.");
-  // Dans la foulée, les autres passages proposés, en un seul appel (personne n'attend).
-  const prevus = enCours.get(videoId)?.cles;
-  const reste = autres.filter((x) => !trouver(videoId, x) && !prevus?.has(cle(x)));
-  if (reste.length) telecharger(videoId, reste).catch((e) => console.warn("[short] lot :", (e as Error).message));
+  void autres;
   return f;
 }
 
@@ -136,11 +137,13 @@ async function telecharger(videoId: string, passages: Passage[]) {
   const cles = new Set(passages.map(cle));
   // Enregistré tout de suite (sans attendre) : un autre export du même passage attend ce téléchargement au lieu d'en lancer un second.
   const fin = (async () => {
+    if (youtubeBloque()) throw new Error(MSG_BLOCAGE);
     await mkdir(dir, { recursive: true });
     const t0 = Date.now();
     // YouTube refuse parfois un passage sur le moment (ffmpeg sort en erreur) : une seconde tentative suffit en général.
+    // yt-dlp a besoin d'un moteur JavaScript pour lire le lecteur YouTube comme un navigateur : on lui donne Node.
     const essai = () => ytdlp([
-      "-q", "--no-warnings", "--no-playlist",
+      "-q", "--no-warnings", "--no-playlist", "--js-runtimes", `node:${process.execPath}`,
       "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
       ...passages.flatMap((p) => { const { from, to } = marge(p); return ["--download-sections", `*${from}-${to}`]; }),
       "--merge-output-format", "mp4", "--remux-video", "mp4",
@@ -153,6 +156,7 @@ async function telecharger(videoId: string, passages: Passage[]) {
       ({ code, err } = await essai());
     }
     logCost(videoId, "telechargement", { ms: Date.now() - t0, passages: passages.length, ok: code === 0 });
+    if (code !== 0 && /confirm you.?re not a bot|sign in to confirm/i.test(err)) g.__yvaBloque = Date.now() + PAUSE_BLOCAGE_MS;
     if (code !== 0 && !passages.some((p) => trouver(videoId, p))) throw new Error(downloadError(err));
   })();
   const prev = enCours.get(videoId);
@@ -252,7 +256,7 @@ async function montageVertical(job: ShortJob, input: string, offset: number, len
 
 function downloadError(err: string): string {
   // On ne contourne aucune vérification anti-robot : on le dit clairement.
-  if (/confirm you.?re not a bot|sign in to confirm/i.test(err)) return "YouTube demande une vérification anti-robot pour télécharger cette vidéo depuis ce serveur. Export impossible pour le moment.";
+  if (/confirm you.?re not a bot|sign in to confirm/i.test(err)) return MSG_BLOCAGE;
   if (/private video|video unavailable|removed/i.test(err)) return "Cette vidéo n'est plus disponible sur YouTube.";
   if (/age|inappropriate/i.test(err)) return "Vidéo réservée aux adultes : YouTube ne la donne pas sans compte.";
   if (/members-only|join this channel/i.test(err)) return "Vidéo réservée aux membres de la chaîne.";

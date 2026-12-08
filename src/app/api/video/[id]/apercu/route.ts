@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 /** L'aperçu d'un des passages proposés à la personne (?start=…&end=…), lu par notre lecteur : pas de lecteur YouTube,
- *  qui demande parfois de se connecter. Le premier aperçu télécharge aussi les autres passages, en un seul appel. */
+ *  qui demande parfois de se connecter. Seul le passage regardé est téléchargé. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -23,7 +23,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     // Seulement un passage proposé à la personne (ou un moment cité, 45 s au plus) : pas de téléchargement à la carte.
     const propose = proposes.some((x) => x.start === start && x.end === end);
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || (!propose && end - start > 45)) throw new UserError("Passage invalide.");
-    const f = await apercu(id, { start, end }, proposes.filter((x) => x.start !== start || x.end !== end));
+    // Les messages du téléchargement sont écrits pour la personne (YouTube bloque, vidéo privée…) : on les montre.
+    const f = await apercu(id, { start, end }, []).catch((e: Error) => {
+      throw new UserError(e.message.startsWith("FFmpeg") ? "L'extrait n'a pas pu être préparé. Réessaie dans un instant." : e.message, 503);
+    });
     return (await servir(req, f, { "Content-Type": "video/mp4" })) ?? NextResponse.json({ error: "Aperçu indisponible." }, { status: 404 });
   } catch (e) {
     return fail(e);

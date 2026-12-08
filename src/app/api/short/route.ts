@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     if (!faits.some((p) => p.start === start && p.end === end) && faits.length >= shortsParVideo) {
       throw new UserError(`Ta formule ${nom} donne ${shortsParVideo} Shorts par vidéo, et tu les as tous créés pour celle-ci.`, 429);
     }
-    // Les autres passages proposés à la personne seront téléchargés dans la foulée, en un seul appel.
+    // Les autres passages proposés (plus téléchargés d'avance : on télécharge le moins possible).
     const a = analyseDe(videoId);
     const lot = a ? lotDe(uid, videoId, a.creeLe) : null;
     const autres = a && lot !== null ? passagesDe(uid, videoId, a, lot).map((x) => ({ start: x.start, end: x.end })) : [];

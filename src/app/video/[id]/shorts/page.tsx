@@ -24,9 +24,6 @@ const ETAPES: { id: Etape; label: string }[] = [
   { id: "notes", label: "Notation des passages" },
 ];
 
-/** Les clips montrés d'office : les plus viraux. */
-const MONTRES = 3;
-
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = siDeconnecte(await fetch(url, init));
   const j = await r.json().catch(() => ({ error: "Réponse illisible." }));
@@ -86,7 +83,6 @@ export default function ShortsPage() {
   const [surcharge, setSurcharge] = useState<Surcharge | null>(null);
   const [choisi, setChoisi] = useState(0);
   const [joue, setJoue] = useState(false);
-  const [tous, setTous] = useState(false);
   const [format, setFormat] = useState(false);
   const [cree, setCree] = useState<{ passage: Passage; demande: Demande } | null>(null);
 
@@ -112,7 +108,6 @@ export default function ShortsPage() {
         legende: x.description ? [x.description, (x.hashtags ?? []).join(" ")].filter(Boolean).join("\n\n") : null }))
       .sort((a, b) => (b.note ?? 0) - (a.note ?? 0))
     : res.moments.map((m) => ({ start: Math.max(0, m.t - 3), end: Math.min(duree, m.t + 42), couverture: m.exemples[0], titre: m.exemples[0], legende: null, note: null }));
-  const montres = tous ? passages : passages.slice(0, MONTRES);
   const p = passages[choisi] ?? null;
   const choisir = (i: number) => { setChoisi(i); setJoue(true); };
   const creer = (rendu: Rendu) => {
@@ -174,7 +169,7 @@ export default function ShortsPage() {
 
         {passages.length > 0 && (
           <div className="cl-bande" role="listbox" aria-label="Les clips de la vidéo">
-            {montres.map((x, i) => (
+            {passages.map((x, i) => (
               <button key={`${x.start}-${x.end}`} role="option" aria-selected={choisi === i} className={`cl-clip${choisi === i ? " on" : ""}`} onClick={() => choisir(i)}>
                 <span className="cl-clip-img">
                   <img src={`https://i.ytimg.com/vi/${id}/hq${(i % 3) + 1}.jpg`} onError={repli(id)} alt="" referrerPolicy="no-referrer" />
@@ -185,9 +180,6 @@ export default function ShortsPage() {
                 <span className="cl-clip-h">{horo(x.start)} – {horo(x.end)}</span>
               </button>
             ))}
-            {!tous && passages.length > MONTRES && (
-              <button className="cl-plus" onClick={() => setTous(true)}><b>+{passages.length - MONTRES}</b><span>autres clips</span></button>
-            )}
           </div>
         )}
         {res?.avertissement && <p className="small">{res.avertissement}</p>}
@@ -257,15 +249,22 @@ function ChoixFormatModal({ videoId, onChoix, onClose }: { videoId: string; onCh
 function Extrait({ videoId, p, auto }: { videoId: string; p: Passage; auto: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [etat, setEtat] = useState<"charge" | "pause" | "lecture" | "erreur">("charge");
+  const [msg, setMsg] = useState<string | null>(null);
+  const src = `/api/video/${videoId}/apercu?start=${p.start}&end=${p.end}`;
+  // Le lecteur ne dit pas pourquoi il échoue : on demande au serveur la raison exacte.
+  const echec = () => {
+    setEtat("erreur");
+    fetch(src, { headers: { Range: "bytes=0-0" } }).then((r) => (r.ok ? null : r.json())).then((j) => setMsg(j?.error ?? null)).catch(() => {});
+  };
   const basculer = () => { const v = ref.current; if (!v || etat === "charge" || etat === "erreur") return; if (v.paused) v.play().catch(() => {}); else v.pause(); };
   return (
     <>
-      <video ref={ref} src={`/api/video/${videoId}/apercu?start=${p.start}&end=${p.end}`} poster={miniature(videoId)} playsInline preload="auto" autoPlay={auto}
+      <video ref={ref} src={src} poster={miniature(videoId)} playsInline preload="auto" autoPlay={auto}
         onCanPlay={() => setEtat((e) => (e === "charge" ? (ref.current?.paused ? "pause" : "lecture") : e))}
-        onPlay={() => setEtat("lecture")} onPause={() => setEtat("pause")} onEnded={() => setEtat("pause")} onError={() => setEtat("erreur")}
+        onPlay={() => setEtat("lecture")} onPause={() => setEtat("pause")} onEnded={() => setEtat("pause")} onError={echec}
         onClick={basculer} />
       {etat === "charge" && <span className="cl-charge"><Loader2 size={22} className="spin" /> Chargement de l&apos;extrait…</span>}
-      {etat === "erreur" && <span className="cl-charge">L&apos;extrait ne se charge pas. Réessaie dans un instant.</span>}
+      {etat === "erreur" && <span className="cl-charge">{msg ?? "L'extrait ne se charge pas. Réessaie dans un instant."}</span>}
       {etat === "pause" && <button className="cl-play" onClick={basculer} aria-label="Lire l'extrait"><Play size={28} fill="currentColor" /></button>}
       {etat === "lecture" && <button className="cl-rejouer" onClick={() => { const v = ref.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } }} aria-label="Revoir depuis le début"><RotateCcw size={16} /></button>}
     </>
@@ -281,8 +280,11 @@ function Creation({ videoId, d, passage, demande, onAutre }: { videoId: string; 
   const suivi = useShort(videoId, demande);
   const [montre, setMontre] = useState(false);
   useEffect(() => { const t = setTimeout(() => setMontre(true), PREPARATION_MS); return () => clearTimeout(t); }, []);
-  if ((montre || suivi.job?.etat === "pret") && !(suivi.erreur && !montre)) return <Pret suivi={suivi} videoId={videoId} d={d} passage={passage} demande={demande} onAutre={onAutre} />;
-  return <Generation erreur={suivi.erreur} rendu={demande.rendu} onAutre={onAutre} />;
+  // Une erreur pendant la préparation reste affichée (on ne passe pas à l'écran « prêt »).
+  const [echoue, setEchoue] = useState(false);
+  useEffect(() => { if (suivi.erreur && !montre) setEchoue(true); }, [suivi.erreur, montre]);
+  if (!echoue && (montre || suivi.job?.etat === "pret")) return <Pret suivi={suivi} videoId={videoId} d={d} passage={passage} demande={demande} onAutre={onAutre} />;
+  return <Generation erreur={echoue ? suivi.erreur : null} rendu={demande.rendu} onAutre={onAutre} />;
 }
 
 /** La préparation : l'anneau se remplit et les étapes se cochent. */
